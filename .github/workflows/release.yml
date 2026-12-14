@@ -5,9 +5,13 @@ on:
   workflow_dispatch:
     inputs:
       deploy_pages:
-        description: Deploy the two development branches to GitHub Pages
+        description: Deploy the page and both source packages to GitHub Pages
         type: boolean
         default: false
+      version:
+        description: Release tag (leave blank for the development branches)
+        type: string
+        required: false
 
 permissions:
   contents: read
@@ -21,9 +25,13 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - name: Build source archives and the offline home page
+        env:
+          VERSION: ${{ inputs.version }}
         run: |
-          if [[ "$GITHUB_EVENT_NAME" == push ]]; then
-            python3 package_sources.py --version "$GITHUB_REF_NAME"
+          if [[ "$GITHUB_EVENT_NAME" == push ]]; then VERSION="$GITHUB_REF_NAME"; fi
+          if [[ -n "$VERSION" ]]; then
+            git switch --detach "refs/tags/$VERSION"
+            python3 package_sources.py --version "$VERSION"
           else
             python3 package_sources.py
           fi
