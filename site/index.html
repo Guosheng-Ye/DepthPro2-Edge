@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>DepthPro2-Edge · Depth Pro 2-S on RDK S100P and Jetson Orin Nano</title>
-<meta name="description" content="Compare monocular depth from RDK S100P and Jetson Orin Nano on the same RGB frame. Explore INT16, FP16 and INT8 results and download the C++17 source.">
+<meta name="description" content="Run monocular depth on RDK S100P and Jetson Orin Nano with C++17. Read cameras, RTSP, images or video. Save metric depth PNGs, record video or stream results.">
 <link rel="canonical" href="https://guosheng-ye.github.io/DepthPro2-Edge/">
 <meta property="og:type" content="website">
 <meta property="og:title" content="DepthPro2-Edge · Monocular depth on two edge platforms">
@@ -75,6 +75,9 @@ tr:hover{background:#f2f9f9}
 .bpu .dot{background:#dc682e}.trt .dot{background:#039982}
 .note{color:var(--muted);font-size:14px;margin:15px 0;max-width:82em}
 #source{margin-top:50px;scroll-margin-top:26px}
+.io{display:flex;gap:12px 36px;flex-wrap:wrap;margin:0 0 20px;font-size:15px;color:var(--muted)}
+.io strong{color:var(--ink);margin-right:8px}
+.examples{display:inline-block;font-size:14px;font-weight:600;color:#056c62;margin:14px 0 0 14px}
 .cards{display:grid;grid-template-columns:1fr 1fr;gap:20px;align-items:start}
 article{background:#fff;border:1px solid var(--line);border-radius:14px;overflow:hidden}
 article .top{padding:25px 28px 23px;border-top:4px solid #e9854f}
@@ -138,8 +141,8 @@ html[lang="en"] [lang="zh-CN"],html[lang="zh-CN"] [lang="en"]{display:none}
       <div>
         <div class="eyebrow">MONOCULAR DEPTH &nbsp; / &nbsp; C++17</div>
         <h1>Depth Pro 2<span lang="zh-CN">双平台量化部署</span><span lang="en">on the edge</span></h1>
-        <p lang="zh-CN">从单张 RGB 图像估计米制深度。用同一帧画面对比 RDK S100P 和 Jetson Orin Nano 的实机输出，查看量化如何影响预测。</p>
-        <p lang="en">Estimate metric depth from a single RGB image. Compare results from the RDK S100P and Jetson Orin Nano on the same frame.</p>
+        <p lang="zh-CN">在 RDK S100P 和 Jetson Orin Nano 上，从相机、网络流、图片或视频估计米制深度。拖动滑块，对比同一帧的实机结果。</p>
+        <p lang="en">Estimate metric depth from cameras, streams, images or video on RDK S100P and Jetson Orin Nano. Drag the slider to compare device outputs on the same frame.</p>
         <div class="actions">
           <a class="button" href="#source"><span lang="zh-CN">选择部署平台</span><span lang="en">Choose a platform</span><span aria-hidden="true">↓</span></a>
           <a href="#results"><span lang="zh-CN">查看测量结果</span><span lang="en">View results</span></a>
@@ -188,6 +191,14 @@ html[lang="en"] [lang="zh-CN"],html[lang="zh-CN"] [lang="en"]{display:none}
       <h2 lang="zh-CN">选择部署平台</h2><h2 lang="en">Choose a platform</h2>
       <span class="meta">C++17 &nbsp; · &nbsp; Python &nbsp; · &nbsp; Apache-2.0</span>
     </div>
+    <div class="io" lang="zh-CN">
+      <p><strong>输入</strong>V4L2 相机、RTSP、GStreamer、图片或视频</p>
+      <p><strong>输出</strong>毫米深度图、伪彩 PNG、MP4 / AVI 录像、实时推流</p>
+    </div>
+    <div class="io" lang="en">
+      <p><strong>Input</strong>V4L2 cameras, RTSP, GStreamer, images or video</p>
+      <p><strong>Output</strong>16-bit depth PNGs, color previews, MP4 / AVI or live streams</p>
+    </div>
     <div class="cards">
       <article>
         <div class="top">
@@ -196,6 +207,8 @@ html[lang="en"] [lang="zh-CN"],html[lang="zh-CN"] [lang="en"]{display:none}
           <p lang="zh-CN">按 token 缩放编码器的 24 个 LayerNorm。用 OpenExplorer 编译 HBM，在板端通过 DNN/UCP 运行。</p>
           <p lang="en">Rescale 24 encoder LayerNorms per token, compile the HBM with OpenExplorer and run with DNN/UCP.</p>
           <a class="button" href="depthpro2-bpu.zip" download><span lang="zh-CN">下载 BPU 源码</span><span lang="en">Get BPU source</span> <span>ZIP ↓</span></a>
+          <a class="examples" lang="zh-CN" href="https://github.com/Guosheng-Ye/DepthPro2-Edge/blob/dev/bpu/common/README.md#相机与流媒体">相机与推流示例 ↗</a>
+          <a class="examples" lang="en" href="https://github.com/Guosheng-Ye/DepthPro2-Edge/blob/dev/bpu/docs/guide.md#cameras-and-streams">Camera and stream examples ↗</a>
         </div>
         <details>
           <summary><span lang="zh-CN">查看 LayerNorm 舍入模拟</span><span lang="en">Inspect the LayerNorm simulation</span></summary>
@@ -208,9 +221,11 @@ html[lang="en"] [lang="zh-CN"],html[lang="zh-CN"] [lang="en"]{display:none}
         <div class="top">
           <div class="tag">dev/tensorrt &nbsp; / &nbsp; FP16 + INT8</div>
           <h3>Jetson Orin Nano</h3>
-          <p lang="zh-CN">优先使用 FP16 混合精度。可按块量化 FC1，检查引擎层精度，并在没有摄像头时回放三路视频。</p>
-          <p lang="en">Start with mixed FP16. Select FC1 blocks for INT8, inspect the engine and replay three streams without cameras.</p>
+          <p lang="zh-CN">使用 TensorRT 构建 FP16 混合精度引擎。可选择编码器中的 FC1 层进行 INT8 量化，并检查各层的实际精度。</p>
+          <p lang="en">Build a mixed FP16 engine with TensorRT. Select FC1 layers for INT8 quantization and inspect the precision used by the engine.</p>
           <a class="button" href="depthpro2-tensorrt.zip" download><span lang="zh-CN">下载 TensorRT 源码</span><span lang="en">Get TensorRT source</span> <span>ZIP ↓</span></a>
+          <a class="examples" lang="zh-CN" href="https://github.com/Guosheng-Ye/DepthPro2-Edge/blob/dev/tensorrt/common/README.md#相机与流媒体">相机与推流示例 ↗</a>
+          <a class="examples" lang="en" href="https://github.com/Guosheng-Ye/DepthPro2-Edge/blob/dev/tensorrt/docs/guide.md#cameras-and-streams">Camera and stream examples ↗</a>
         </div>
         <details>
           <summary><span lang="zh-CN">查看 FC1 逐层量化实验</span><span lang="en">Inspect the FC1 sensitivity study</span></summary>
@@ -220,8 +235,8 @@ html[lang="en"] [lang="zh-CN"],html[lang="zh-CN"] [lang="en"]{display:none}
         </details>
       </article>
     </div>
-    <p class="note" lang="zh-CN"><span class="dev-only">上方 ZIP 对应各自的开发分支。</span><a href="https://github.com/Guosheng-Ye/DepthPro2-Edge/releases/latest">下载正式版</a> · <a href="https://github.com/Guosheng-Ye/DepthPro2-Edge/issues/new/choose">反馈问题</a>。解压后从 README.zh-CN.md 开始。请自行获取上游模型权重和对应平台 SDK。源码包不包含权重或编译产物。</p>
-    <p class="note" lang="en"><span class="dev-only">The ZIPs above track the development branches.</span> <a href="https://github.com/Guosheng-Ye/DepthPro2-Edge/releases/latest">Get the latest release</a> or <a href="https://github.com/Guosheng-Ye/DepthPro2-Edge/issues/new/choose">report an issue</a>. Unzip and start with README.md. Supply your own upstream checkpoint and board SDK. Downloads exclude model weights and compiled binaries.</p>
+    <p class="note" lang="zh-CN"><span class="dev-only">相机、录像和推流示例请使用上方开发分支 ZIP。v0.1.0 发布较早，缺少新增参数。</span><a href="https://github.com/Guosheng-Ye/DepthPro2-Edge/releases/latest">下载正式版</a> · <a href="https://github.com/Guosheng-Ye/DepthPro2-Edge/issues/new/choose">反馈问题</a>。解压后从 README.zh-CN.md 开始。请自行获取上游模型权重和对应平台 SDK。源码包不包含权重或编译产物。</p>
+    <p class="note" lang="en"><span class="dev-only">Use the development ZIPs above for camera, recording and streaming options added after v0.1.0.</span> <a href="https://github.com/Guosheng-Ye/DepthPro2-Edge/releases/latest">Get the latest release</a> or <a href="https://github.com/Guosheng-Ye/DepthPro2-Edge/issues/new/choose">report an issue</a>. Unzip and start with README.md. Supply your own upstream checkpoint and board SDK. Downloads exclude model weights and compiled binaries.</p>
   </section>
 </main>
 <footer class="shell">

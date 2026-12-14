@@ -22,7 +22,7 @@ jobs:
       - name: Install CPU dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends libopencv-dev libyaml-cpp-dev
+          sudo apt-get install -y --no-install-recommends libopencv-dev libyaml-cpp-dev gstreamer1.0-plugins-base gstreamer1.0-plugins-good
           python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
           python -m pip install numpy onnx opencv-python-headless
       - name: Python tests and exporter CLI
@@ -33,8 +33,9 @@ jobs:
           else
             python tensorrt/export_fc1.py --help
           fi
-      - name: C++17 depth and metric tests
+      - name: C++17 depth, media and streaming tests
         run: |
           cmake -S common -B build-host -DCMAKE_BUILD_TYPE=Release
           cmake --build build-host -j2
           ctest --test-dir build-host --output-on-failure --no-tests=error
+          python common/tests/media.py build-host/test_runner --gst

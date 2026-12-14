@@ -77,6 +77,63 @@ For positive inverse depth, the optical-axis distance in meters is **Z = fx / (W
 
 For an unrectified image or video, replace `--fx` with `--camera=path/to/camera.yaml`. Supply the original `image_size` as [width, height], the 3 × 3 intrinsic matrix `K`, distortion vector `D`, and optional rectification and projection matrices `R` and `P`. Only use `--height` with a measured camera center height in meters and a valid calibration. It enables ground-based scale correction and obstacle summaries. Ground fitting can fail or reuse an earlier scale.
 
+### Cameras and streams
+
+Both boards run the same C++17 `dp2_run` interface. Use the current development branch for these options. They were added after v0.1.0. Set `RUN` and `MODEL` from the [quick start](../README.md#quick-start).
+
+```bash
+# Snapshot, local camera recording and RTSP recording
+"$RUN" "$MODEL" 0 --camera=cam.yaml --crop --frames=1 --out=out/snapshot
+"$RUN" "$MODEL" /dev/video0 --camera=cam.yaml --crop --video-out=out/camera.mp4
+"$RUN" "$MODEL" "$RTSP_URL" --camera=network.yaml --crop --frames=300 --video-out=out/network.avi
+
+# Rectified footage and a sorted image directory. Set FX for each source width.
+"$RUN" "$MODEL" input.mp4 --fx="$FX" --crop --out=out/frames --video-out=out/depth.mp4
+"$RUN" "$MODEL" frames/ --fx="$FX" --crop --video-out=out/sequence.avi --fps=15
+```
+
+An index such as `0`, a device node or a path under `/dev/v4l/` opens a V4L2 camera. The runner requests the calibration resolution from the device. For network input, set `RTSP_URL` to the complete URL supported by your OpenCV backend. Use the calibration of the actual frame delivered to the runner. This example illustrates the file format only.
+
+```yaml
+image_size: [1280, 720]
+K: [[720, 0, 640], [0, 720, 360], [0, 0, 1]]
+D: [0, 0, 0, 0, 0]
+```
+
+The model and source must share an aspect ratio by default. With `--crop`, the runner center-crops after rectification and adjusts both focal length and principal point. A 1280×720 source loses 64 columns on each side before resizing to 512×320. A focal length of 720 px becomes 320 px. Use a 512×288 model to retain the full 16:9 view.
+
+- Combine `--out`, `--video-out` and `--stream-out` as needed. All outputs use the model resolution. Use the 16-bit PNGs for measurements. Video and streams carry color previews.
+- MP4 uses mp4v and AVI uses MJPG. Check OpenCV encoder support on the board. Press Ctrl+C to finish recording after the current read returns.
+- `--fps` sets the nominal output rate. The default is the input rate or 30 when unknown. Each processed frame is written once, so playback duration can differ from capture time. For a single snapshot use `--frames=1`.
+
+### GStreamer input and output
+
+Use OpenCV with GStreamer enabled and the appropriate plugins. A custom source starts with `gst:` and delivers 8-bit BGR to `appsink`. This allows camera-specific plugins and hardware decoders. A custom output pipeline starts with `appsrc`.
+
+Start an RTP/JPEG receiver on a machine with a display. The sender below uses loopback. Change its `host` to the receiver address for a remote display.
+
+```bash
+gst-launch-1.0 -q udpsrc port=5004 \
+  caps="application/x-rtp,media=video,clock-rate=90000,encoding-name=JPEG,payload=26" \
+  ! rtpjpegdepay ! jpegdec ! videoconvert ! autovideosink sync=false
+```
+
+On the board, try a synthetic source with an illustrative focal length, then use the camera with its own calibration.
+
+```bash
+SOURCE='gst:videotestsrc is-live=true ! video/x-raw,format=BGR,width=512,height=320,framerate=20/1 ! appsink max-buffers=1 drop=true sync=false'
+SINK='appsrc ! videoconvert ! video/x-raw,format=I420 ! jpegenc ! rtpjpegpay ! udpsink host=127.0.0.1 port=5004 sync=false'
+"$RUN" "$MODEL" "$SOURCE" --fx=320 --frames=100 --stream-out="$SINK" --video-out=out/live.mp4
+"$RUN" "$MODEL" 0 --camera=cam.yaml --crop --stream-out="$SINK"
+```
+
+To ingest RGB footage from an RTP/JPEG camera, match the following port and caps to the sender.
+
+```bash
+SOURCE='gst:udpsrc port=5006 caps="application/x-rtp,media=video,clock-rate=90000,encoding-name=JPEG,payload=26" ! rtpjpegdepay ! jpegdec ! videoconvert ! video/x-raw,format=BGR ! appsink drop=true max-buffers=1 sync=false'
+"$RUN" "$MODEL" "$SOURCE" --camera=network.yaml --crop --video-out=out/received.avi
+```
+
 ### Reading the reports
 
 - `--eval` compares raw predictions against FP32 before scale correction. Select pixels by reference depth in the open intervals 0.3–2, 2–6 and 6–20 m. A frame needs 100 reference pixels in a band to contribute to its summary.
@@ -85,11 +142,13 @@ For an unrectified image or video, replace `--fx` with `--camera=path/to/camera.
 
 ## Local tests
 
-The Python tests use small in-memory tensors and temporary files. The C++ test exercises metric conversion and error aggregation. Neither requires a checkpoint, camera or accelerator. C++ requires OpenCV and yaml-cpp development packages.
+The Python tests use small in-memory tensors and temporary files. Host tests cover metric conversion, camera geometry and the C++ media path with a test engine. They require OpenCV and yaml-cpp development packages, Python 3 with NumPy and OpenCV, and MJPG and mp4v support. No checkpoint, camera or accelerator is required.
 
 ```bash
 python -m unittest discover -s tests -v
 cmake -S common -B build-host -DCMAKE_BUILD_TYPE=Release
 cmake --build build-host -j2
 ctest --test-dir build-host --output-on-failure
+# With GStreamer base and good plugins
+python3 common/tests/media.py build-host/test_runner --gst
 ```

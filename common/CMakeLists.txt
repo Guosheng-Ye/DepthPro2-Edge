@@ -12,4 +12,10 @@ if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
   add_executable(test_depth src/test_depth.cpp)
   target_link_libraries(test_depth PRIVATE mono_depth_core)
   add_test(NAME depth_math COMMAND test_depth)
+  # Compile the same CLI used on both boards, with only inference substituted.
+  add_executable(test_runner src/main.cpp)
+  target_include_directories(test_runner PRIVATE tests)
+  target_link_libraries(test_runner PRIVATE mono_depth_core)
+  add_test(NAME media_io COMMAND python3 ${CMAKE_CURRENT_SOURCE_DIR}/tests/media.py
+           $<TARGET_FILE:test_runner>)
 endif()

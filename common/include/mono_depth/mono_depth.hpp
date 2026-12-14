@@ -81,7 +81,8 @@ struct Params {
 // 与量化校准数据的生成方式一致（common/prepare.py）。
 class Preprocessor {
  public:
-  Preprocessor(const CameraModel& camera, cv::Size input_size);
+  Preprocessor(const CameraModel& camera, cv::Size input_size, bool center_crop = false);
+  cv::Mat resizeRectified(const cv::Mat& bgr) const;  // 已校正图像，按相同的裁剪区域缩放
   cv::Mat rectify(const cv::Mat& bgr) const;                               // 返回模型输入尺寸的校正图（BGR）
   void toTensor(const cv::Mat& rectified_bgr, std::vector<float>& tensor) const;  // 1x3xHxW
   const cv::Matx33d& inputK() const { return K_input_; }                  // 模型输入分辨率下的校正后内参
@@ -92,6 +93,7 @@ class Preprocessor {
  private:
   CameraModel camera_;
   cv::Size input_size_;
+  cv::Rect roi_;
   cv::Matx33d K_input_;
   cv::Mat map1_, map2_;
 };

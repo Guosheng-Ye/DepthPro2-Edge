@@ -186,14 +186,32 @@ void Params::validate() const {
 }
 
 // ---------------------------------------------------------------------------- 前处理
-Preprocessor::Preprocessor(const CameraModel& camera, cv::Size input_size) : camera_(camera), input_size_(input_size) {
-  const double sx = static_cast<double>(input_size.width) / camera.image_size.width;
-  const double sy = static_cast<double>(input_size.height) / camera.image_size.height;
-  if (std::abs(sx - sy) > 1e-3) throw std::invalid_argument("model input must keep the calibration aspect ratio");
+Preprocessor::Preprocessor(const CameraModel& camera, cv::Size input_size, bool center_crop)
+    : camera_(camera), input_size_(input_size), roi_(cv::Point(), camera.image_size) {
+  if (center_crop) {
+    const double aspect = double(input_size.width) / input_size.height;
+    roi_.width = std::min(camera.image_size.width, cvRound(camera.image_size.height * aspect));
+    roi_.height = std::min(camera.image_size.height, cvRound(camera.image_size.width / aspect));
+    roi_.x = (camera.image_size.width - roi_.width) / 2;
+    roi_.y = (camera.image_size.height - roi_.height) / 2;
+  }
+  const double sx = double(input_size.width) / roi_.width;
+  const double sy = double(input_size.height) / roi_.height;
+  if (!center_crop && std::abs(sx - sy) > 1e-3)
+    throw std::invalid_argument("Source and model aspect ratios differ. Use a matching model or --crop");
   cv::initUndistortRectifyMap(cv::Mat(camera.K), cv::Mat(camera.dist), cv::Mat(camera.R), cv::Mat(camera.P),
                               camera.image_size, CV_16SC2, map1_, map2_);
   K_input_ = camera.P;
+  K_input_(0, 2) -= roi_.x;
+  K_input_(1, 2) -= roi_.y;
   for (int c = 0; c < 3; ++c) K_input_(0, c) *= sx, K_input_(1, c) *= sy;
+}
+
+cv::Mat Preprocessor::resizeRectified(const cv::Mat& bgr) const {
+  if (roi_.size() == input_size_) return bgr(roi_);
+  cv::Mat small;
+  cv::resize(bgr(roi_), small, input_size_, 0, 0, cv::INTER_AREA);
+  return small;
 }
 
 cv::Mat Preprocessor::rectify(const cv::Mat& bgr) const {
@@ -201,10 +219,9 @@ cv::Mat Preprocessor::rectify(const cv::Mat& bgr) const {
     throw std::invalid_argument("frame " + std::to_string(bgr.cols) + "x" + std::to_string(bgr.rows) +
                                 " does not match calibration " + std::to_string(camera_.image_size.width) + "x" +
                                 std::to_string(camera_.image_size.height));
-  cv::Mat full, small;
+  cv::Mat full;
   cv::remap(bgr, full, map1_, map2_, cv::INTER_LINEAR);
-  cv::resize(full, small, input_size_, 0, 0, cv::INTER_AREA);
-  return small;
+  return resizeRectified(full);
 }
 
 void Preprocessor::toTensor(const cv::Mat& rect, std::vector<float>& tensor) const {
