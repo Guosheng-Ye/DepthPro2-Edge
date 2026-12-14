@@ -1,0 +1,51 @@
+name: Bug report / 故障报告
+description: Reproduce an export, build or runtime failure. 反馈导出、编译或推理故障。
+title: "[Bug] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Issues are public. Remove credentials, private paths and device addresses. Use a public sample or the synthetic smoke test. Do not attach weights, engines or private recordings.
+        此处内容公开。请去除密钥、内部路径及设备地址，使用公开样本或合成自测复现。不要上传权重、引擎或内部录像。
+  - type: dropdown
+    id: target
+    attributes:
+      label: Platform / 平台
+      options:
+        - RDK S100P · dev/bpu
+        - Jetson Orin Nano · dev/tensorrt
+        - Shared tools or docs / 公共工具或文档
+        - Other / 其他
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Release or commit / 版本或提交
+      placeholder: v0.1.0 or git rev-parse --short HEAD
+    validations:
+      required: true
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment / 运行环境
+      description: Include the board, OS and relevant versions of OpenExplorer, JetPack, TensorRT or PyTorch. 请填写板卡、系统及相关工具版本。
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce / 复现步骤
+      description: Include the command, input size and precision. 请列出命令、输入尺寸和精度。
+    validations:
+      required: true
+  - type: textarea
+    id: outcome
+    attributes:
+      label: Expected and actual behavior / 预期与实际表现
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Relevant log excerpt / 相关脱敏日志
+      render: text

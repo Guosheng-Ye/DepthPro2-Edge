@@ -11,9 +11,13 @@ Run the [host tests](docs/guide.md#local-tests) before and after quantization ch
 
 Share source, aggregate results and appropriately credited public examples only. Keep weights, engines, calibration, recordings, SDK files, private paths and network addresses out of contributions. Original code is under [Apache-2.0](LICENSE). Document the source, license and modifications for public examples in [NOTICE.md](NOTICE.md).
 
+## Reporting an issue
+
+Choose a [bug report, benchmark or feature request](https://github.com/Guosheng-Ye/DepthPro2-Edge/issues/new/choose). English and Chinese are both welcome. Reproduce failures with public or synthetic inputs when possible.
+
 ## Home page and releases
 
-From a full Git clone, run `python3 package_sources.py` and open `dist/index.html` in a browser. The comparison, figures and metrics work offline. Keep both ZIPs beside the HTML for the download buttons. Add `?en` to open the English page. The script prefers local branch tips, falling back to origin for branches you have not checked out. Use `--out` for another directory. The source ZIPs omit the site template, CI configuration and packaging script.
+From a full Git clone, run `python3 package_sources.py` and open `dist/index.html` in a browser. The comparison, figures and metrics work offline. Keep both ZIPs beside the HTML for the download buttons. The [live comparison](https://guosheng-ye.github.io/DepthPro2-Edge/) links to the current development packages and the latest stable release. The web preview uses `site/social-preview.png`, a 1280 × 640 render of `site/social-preview.svg`. Add `?en` to open the English page. The script prefers local branch tips, falling back to origin for branches you have not checked out. Use `--out` for another directory. The source ZIPs omit the site template, CI configuration and packaging script.
 
 **Host tests** runs on pushes and pull requests targeting the two development branches. It checks Python tests, the exporter CLI and the C++ core on Ubuntu. Device SDKs, model export and board tests run separately.
 

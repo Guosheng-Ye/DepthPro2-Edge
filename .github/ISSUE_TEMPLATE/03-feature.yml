@@ -1,0 +1,24 @@
+name: Feature request / 功能建议
+description: Suggest a board, quantization method, example or documentation change. 建议支持新硬件、量化方法、示例或文档改进。
+title: "[Feature] "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: use-case
+    attributes:
+      label: Use case / 使用场景
+      description: What are you trying to do, and on which platform? 希望在哪个平台解决什么问题？
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed behavior / 期望功能
+      description: Describe a concrete input and the output you expect. 请举例说明输入和期望输出。
+    validations:
+      required: true
+  - type: textarea
+    id: context
+    attributes:
+      label: Alternatives and references / 替代方案或参考资料
+      description: Only share public links or examples. 请只分享公开链接或示例。

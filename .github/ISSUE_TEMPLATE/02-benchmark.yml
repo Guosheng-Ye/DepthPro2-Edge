@@ -1,0 +1,50 @@
+name: Accuracy or performance / 精度与性能
+description: Report a depth discrepancy, latency regression or board result. 反馈深度偏差、性能退化或板端数据。
+title: "[Benchmark] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Share aggregate numbers and public inputs only. 请仅提供汇总数据和公开样例。
+        [Scoring method](https://github.com/Guosheng-Ye/DepthPro2-Edge/blob/dev/bpu/docs/benchmark.md) · [评测说明](https://github.com/Guosheng-Ye/DepthPro2-Edge/blob/dev/bpu/docs/benchmark.zh-CN.md)
+  - type: input
+    id: setup
+    attributes:
+      label: Device, SDK and version / 设备、SDK 与项目版本
+      placeholder: Orin Nano 8 GB, JetPack 6.2.1, TensorRT 10.3, v0.1.0
+    validations:
+      required: true
+  - type: dropdown
+    id: metric
+    attributes:
+      label: What did you measure? / 测量对象
+      multiple: true
+      options:
+        - Deviation from FP32 / 相对 FP32 的偏差
+        - Error against a sensor / 相对传感器的误差
+        - Latency or throughput / 延迟或吞吐
+        - Memory or power / 内存或功耗
+    validations:
+      required: true
+  - type: input
+    id: model
+    attributes:
+      label: Input size, precision and blocks / 输入尺寸、精度与选层
+      placeholder: 320 × 512, FP16 or INT8 FC1 10 + 11
+    validations:
+      required: true
+  - type: textarea
+    id: method
+    attributes:
+      label: Test setup / 测试方法
+      description: |
+        For accuracy, include the scene, frame count, focal length and reference. For speed, include power mode, warmup, streams and timing boundaries.
+        精度问题请写明场景、帧数、焦距和参考值。测速请写明功耗模式、预热、流数和计时范围。
+    validations:
+      required: true
+  - type: textarea
+    id: results
+    attributes:
+      label: Results and baseline with units / 实测数据与基线（含单位）
+    validations:
+      required: true
