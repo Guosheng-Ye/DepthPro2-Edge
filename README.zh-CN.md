@@ -1,16 +1,23 @@
 ![Depth Pro 2-S · Jetson Orin Nano · TensorRT FP16 与 INT8](docs/banner.svg)
 
 <p align="center">
+  <a href="https://github.com/Guosheng-Ye/DepthPro2-Edge/actions/workflows/ci.yml?query=branch%3Adev%2Ftensorrt"><img src="https://github.com/Guosheng-Ye/DepthPro2-Edge/actions/workflows/ci.yml/badge.svg?branch=dev%2Ftensorrt" alt="dev/tensorrt host tests"></a>
+  <a href="https://github.com/Guosheng-Ye/DepthPro2-Edge/releases/latest"><img src="https://img.shields.io/github/v/release/Guosheng-Ye/DepthPro2-Edge?color=087b69" alt="Latest release"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/github/license/Guosheng-Ye/DepthPro2-Edge?color=385783" alt="Source license"></a>
+  <a href="https://guosheng-ye.github.io/DepthPro2-Edge/"><img src="https://img.shields.io/badge/Pages-Depth%20demo-5368bf" alt="Interactive depth demo"></a>
+</p>
+
+<p align="center">
   <a href="README.md">English</a> · <b>简体中文</b> &nbsp; | &nbsp;
   <a href="tensorrt/README.md">完整部署</a> · <a href="common/README.md">数据与评测</a> ·
-  <a href="docs/benchmark.zh-CN.md">公开评测</a> · <a href="LICENSE">Apache-2.0</a>
+  <a href="docs/benchmark.zh-CN.md">公开评测</a> · <a href="https://github.com/Guosheng-Ye/DepthPro2-Edge/issues/new/choose">反馈问题</a>
 </p>
 
 # 在 Jetson Orin Nano 上运行 Depth Pro 2-S
 
 使用 TensorRT 和 C++17 推理单目米制深度，支持图像、视频、三路回放和按层选择 INT8。**建议从 FP16 混合精度开始**，再用同一批留出帧评估量化偏差。
 
-当前分支为 `dev/tensorrt`。使用 RDK S100P 时，在完整克隆中执行 `git switch dev/bpu`。 [v0.1.0 版本说明](docs/releases/v0.1.0.md)
+**当前分支** `dev/tensorrt` · [切换到 `dev/bpu`](https://github.com/Guosheng-Ye/DepthPro2-Edge/tree/dev/bpu) · [交互演示](https://guosheng-ye.github.io/DepthPro2-Edge/) · [v0.1.0 版本说明](docs/releases/v0.1.0.md)
 
 ## 公开样本对比
 

@@ -1,16 +1,23 @@
 ![Depth Pro 2-S on Jetson Orin Nano · TensorRT · FP16 and INT8](docs/banner.svg)
 
 <p align="center">
+  <a href="https://github.com/Guosheng-Ye/DepthPro2-Edge/actions/workflows/ci.yml?query=branch%3Adev%2Ftensorrt"><img src="https://github.com/Guosheng-Ye/DepthPro2-Edge/actions/workflows/ci.yml/badge.svg?branch=dev%2Ftensorrt" alt="dev/tensorrt host tests"></a>
+  <a href="https://github.com/Guosheng-Ye/DepthPro2-Edge/releases/latest"><img src="https://img.shields.io/github/v/release/Guosheng-Ye/DepthPro2-Edge?color=087b69" alt="Latest release"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/github/license/Guosheng-Ye/DepthPro2-Edge?color=385783" alt="Source license"></a>
+  <a href="https://guosheng-ye.github.io/DepthPro2-Edge/?en"><img src="https://img.shields.io/badge/Pages-Depth%20demo-5368bf" alt="Interactive depth demo"></a>
+</p>
+
+<p align="center">
   <b>English</b> · <a href="README.zh-CN.md">简体中文</a> &nbsp; | &nbsp;
   <a href="#quick-start">Quick start</a> · <a href="#results">Results</a> ·
-  <a href="#three-stream-replay">Three streams</a> · <a href="docs/benchmark.md">RGB-D</a> · <a href="LICENSE">Apache-2.0</a>
+  <a href="#three-stream-replay">Three streams</a> · <a href="docs/benchmark.md">RGB-D</a> · <a href="https://github.com/Guosheng-Ye/DepthPro2-Edge/issues/new/choose">Report an issue</a>
 </p>
 
 # Depth Pro 2-S on Jetson Orin Nano
 
 Build a TensorRT engine for monocular metric depth, run images and video from C++17, and measure how INT8 changes the result. **Start with FP16 mixed precision.** The optional INT8 path lets you select which encoder blocks to quantize.
 
-**Branch** `dev/tensorrt` · For RDK S100P, use `git switch dev/bpu` in a full clone. · [v0.1.0 notes](docs/releases/v0.1.0.md)
+**Branch** `dev/tensorrt` · [Switch to `dev/bpu`](https://github.com/Guosheng-Ye/DepthPro2-Edge/tree/dev/bpu) · [Interactive demo](https://guosheng-ye.github.io/DepthPro2-Edge/?en) · [v0.1.0 notes](docs/releases/v0.1.0.md)
 
 ## Public RGB-D comparison
 
