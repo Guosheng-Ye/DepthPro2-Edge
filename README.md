@@ -10,12 +10,12 @@
 <p align="center">
   <b>English</b> · <a href="README.zh-CN.md">简体中文</a> &nbsp; | &nbsp;
   <a href="#quick-start">Quick start</a> · <a href="#results">Results</a> ·
-  <a href="docs/guide.md">Evaluation</a> · <a href="docs/benchmark.md">RGB-D</a> · <a href="https://github.com/Guosheng-Ye/DepthPro2-Edge/issues/new/choose">Report an issue</a>
+  <a href="#cameras-and-video">Cameras and video</a> · <a href="docs/benchmark.md">RGB-D</a> · <a href="https://github.com/Guosheng-Ye/DepthPro2-Edge/issues/new/choose">Report an issue</a>
 </p>
 
 # Depth Pro 2-S on RDK S100P
 
-Convert a single RGB image to metric depth with **INT16 inference on the S100P BPU**. Export the model with PyTorch, compile an HBM with OpenExplorer and run it in C++17. A generated test pattern lets you check the complete board path without a camera.
+Estimate metric depth from cameras, RTSP streams, images or video in C++17 with **INT16 inference on the S100P BPU**. Compile an HBM with OpenExplorer and run it with DNN/UCP.
 
 **Branch** `dev/bpu` · [Switch to `dev/tensorrt`](https://github.com/Guosheng-Ye/DepthPro2-Edge/tree/dev/tensorrt) · [Interactive demo](https://guosheng-ye.github.io/DepthPro2-Edge/?en) · [v0.1.0 notes](docs/releases/v0.1.0.md)
 
@@ -78,6 +78,23 @@ FX=256  # example for a 512-pixel-wide image
 ```
 
 The first outputs are `000000_mm.png` (16-bit millimeters) and `000000_color.png` (preview). See [raw camera input, evaluation and benchmarking](docs/guide.md#target-device).
+
+## Cameras and video
+
+Use the runner built from this branch. Replace the calibration files and `RTSP_URL` with your camera settings.
+
+```bash
+# Capture one frame as a 16-bit millimeter PNG and a color preview
+"$RUN" "$MODEL" 0 --camera=cam.yaml --crop --frames=1 --out=out/snapshot
+
+# Record color depth video from a network camera or a local clip
+"$RUN" "$MODEL" "$RTSP_URL" --camera=network.yaml --crop --frames=300 --video-out=out/live.mp4
+"$RUN" "$MODEL" input.mp4 --camera=cam.yaml --crop --video-out=out/depth.avi
+```
+
+Use `0` or `/dev/video0` for the first V4L2 device. For rectified footage use `--fx` in place of `--camera`. The optional `--crop` center-crops and adjusts intrinsics when aspect ratios differ. [Calibration, image sequences and live streaming with `--stream-out`](docs/guide.md#cameras-and-streams).
+
+S100P tests covered HBM inference and PNG output. The new capture, recording and streaming paths have host tests and still need an S100P run. [Deployment and test notes](bpu/README.md)
 
 ## Why scale LayerNorm?
 

@@ -9,13 +9,13 @@
 
 <p align="center">
   <a href="README.md">English</a> · <b>简体中文</b> &nbsp; | &nbsp;
-  <a href="bpu/README.md">完整部署</a> · <a href="common/README.md">数据与评测</a> ·
+  <a href="bpu/README.md">完整部署</a> · <a href="#相机与视频">相机与视频</a> ·
   <a href="docs/benchmark.zh-CN.md">公开评测</a> · <a href="https://github.com/Guosheng-Ye/DepthPro2-Edge/issues/new/choose">反馈问题</a>
 </p>
 
 # 在 RDK S100P 上运行 Depth Pro 2-S
 
-从单张 RGB 图像推理米制深度。开发机负责导出与 INT16 量化编译，板端通过 C++17 调用 DNN/UCP 加载 HBM。没有摄像头时，可以生成合成图，检查从模型加载到毫米深度图写出的完整流程。
+使用 C++17 从相机、RTSP、图片或视频估计米制深度。开发机用 OpenExplorer 编译 INT16 模型，S100P 通过 DNN/UCP 调用 BPU 推理。
 
 **当前分支** `dev/bpu` · [切换到 `dev/tensorrt`](https://github.com/Guosheng-Ye/DepthPro2-Edge/tree/dev/tensorrt) · [交互演示](https://guosheng-ye.github.io/DepthPro2-Edge/) · [v0.1.0 版本说明](docs/releases/v0.1.0.md)
 
@@ -65,6 +65,23 @@ bash bpu/smoke.sh "$RUN" "$MODEL"
 ```
 
 [自测脚本](bpu/smoke.sh)会生成临时 BMP，检查毫米深度图与伪彩图，并清理合成数据。自有图片、视频、焦距设置和量化偏差复测见[板端运行说明](common/README.md)。
+
+## 相机与视频
+
+`dp2_run` 可同时保存深度图、录制视频和推流。以下示例使用当前分支编译的程序。请将标定文件和 `RTSP_URL` 换成自己的配置。
+
+```bash
+# USB 相机抓拍，写出毫米深度图和伪彩图
+"$RUN" "$MODEL" 0 --camera=cam.yaml --crop --frames=1 --out=out/snapshot
+
+# 网络相机或本地录像，输出伪彩深度视频
+"$RUN" "$MODEL" "$RTSP_URL" --camera=network.yaml --crop --frames=300 --video-out=out/live.mp4
+"$RUN" "$MODEL" input.mp4 --camera=cam.yaml --crop --video-out=out/depth.avi
+```
+
+`0` 等价于 `/dev/video0`。已校正画面使用 `--fx` 替代 `--camera`。宽高比不同时，`--crop` 会居中裁剪并调整内参。[查看标定示例、图片目录、GStreamer 取流和 `--stream-out` 推流](common/README.md#相机与流媒体)。
+
+S100P 已完成 HBM 推理和 PNG 写出实测。本次新增的相机、录像和推流接口已通过主机测试，待在 S100P 复测。[部署与测试记录](bpu/README.md)
 
 ## 为什么改写 LayerNorm
 
