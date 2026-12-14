@@ -1,0 +1,259 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Depth Pro 2-S · RDK S100P &amp; Jetson Orin Nano</title>
+<style>
+*{box-sizing:border-box}
+:root{--ink:#101e34;--muted:#4b6075;--sea:#62ebc4;--line:#d6dfe8;--orange:#ff9f70;--mono:ui-monospace,"DejaVu Sans Mono",monospace}
+body{margin:0;color:var(--ink);background:#f5f8fa;font:16px/1.65 system-ui,"Noto Sans CJK SC",sans-serif}
+h1,h2,h3,p{margin:0}a{color:inherit;text-underline-offset:4px}button,select{font:inherit;cursor:pointer}
+button{color:inherit}a:focus-visible,button:focus-visible,summary:focus-visible,select:focus-visible{outline:3px solid #329ded;outline-offset:4px}
+.shell{width:min(1152px,92%);margin:auto}
+header{background:radial-gradient(ellipse at 80% 53%,#113d49,transparent 59%),#0a1425;color:white}
+nav,.brand,.links,.button,.control,.scale,.row{display:flex;align-items:center}
+nav,.control,.row{justify-content:space-between}
+nav{min-height:76px;border-bottom:1px solid #ffffff24;gap:12px}
+nav a,.button{text-decoration:none}
+.brand{gap:11px;font-size:18px;font-weight:700;letter-spacing:-.5px;white-space:nowrap}
+.brand svg{width:32px;height:30px;color:var(--sea)}
+.version,.eyebrow,.tag,.meta{font:600 12px/1.6 var(--mono);letter-spacing:.05em}
+.version{color:#b4c8d7;padding:1px 7px;border:1px solid #455066;border-radius:5px}
+.links{gap:28px;font-size:14px;color:#d3e2ed}
+.links a:hover{color:var(--sea)}
+#language{border:1px solid #ffffff45;border-radius:7px;padding:5px 12px;background:#ffffff08}
+.hero{display:grid;grid-template-columns:.92fr 1.22fr;align-items:center;gap:5%;padding:52px 0 59px}
+.eyebrow{color:#78e7cc;letter-spacing:.12em;display:flex;align-items:center;gap:11px}
+.eyebrow:before{content:"";width:28px;height:2px;background:currentColor}
+h1{font-size:clamp(43px,5.35vw,69px);line-height:1.09;letter-spacing:-.055em;margin:19px 0 23px}
+h1 span{display:block;color:var(--sea);font-size:.85em;margin-top:10px;letter-spacing:-.035em}
+.hero p{color:#bbccdf;max-width:28em;line-height:1.9}
+.actions{display:flex;align-items:center;gap:23px;margin-top:29px}
+.button{width:fit-content;justify-content:center;gap:21px;padding:11px 19px;border-radius:8px;background:var(--sea);color:#092729;font-weight:650;font-size:15px}
+.button:hover{filter:brightness(1.09)}.button svg{width:18px;height:18px}
+.actions a+a{font-size:14px;color:#c9d9eb}
+.viewer{min-width:0;background:#101e31;border:1px solid #476171;border-radius:15px;padding:12px;box-shadow:0 20px 66px #0003}
+.control{padding:0 2px 11px;gap:5px}
+select{max-width:52%;min-width:0;background:#1c3044;color:#edf4fc;border:1px solid #456174;border-radius:6px;font-size:13px;padding:6px 9px}
+.control span{font:12px var(--mono);color:#9cb4c7}
+.stage{aspect-ratio:503/314;position:relative;overflow:hidden;border-radius:6px;--split:45%;isolation:isolate;background:#233346}
+.panel{position:absolute;inset:0;background-image:var(--desk);background-size:318.09145% 270.70064%;background-repeat:no-repeat}
+#before{clip-path:inset(0 calc(100% - var(--split)) 0 0)}
+.divider{background:#fff;width:2px;position:absolute;inset:0 auto 0 var(--split);transform:translateX(-50%);box-shadow:0 0 5px #1235}
+.divider:before{content:"‹  ›";display:grid;place-items:center;position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);background:#fff;color:#16233a;white-space:pre;width:39px;height:39px;border-radius:50%;font:bold 21px Arial;box-shadow:0 3px 12px #1234}
+input[type=range]{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:ew-resize;touch-action:pan-y}
+.stage:focus-within{outline:3px solid var(--sea);outline-offset:3px}
+.scale{gap:11px;font:12px var(--mono);color:#b8cddd;margin:13px 2px 1px}
+.spectrum{flex:1;height:7px;overflow:hidden;position:relative;border-radius:2px}
+.spectrum i{position:absolute;inset:0;display:block;background-image:var(--desk);background-size:158.73% 5666.67%;background-position:49.66% 93.55%}
+main{padding:55px 0 64px}
+h2{font-size:clamp(26px,3vw,37px);letter-spacing:-.04em;line-height:1.23}
+.meta{color:#4f6478;font-weight:500;letter-spacing:0}
+.row{gap:12px;flex-wrap:wrap;margin-bottom:18px}
+.table-wrap{background:#fff;border:1px solid var(--line);border-radius:13px;overflow-x:auto}
+table{border-collapse:collapse;width:100%;text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums;font-size:15px}
+th,td{padding:14px 22px;border-bottom:1px solid #e2e9ef}
+tr:last-child td{border-bottom:0}
+th{background:#eaf0f5;font-size:13px;color:#425871}
+td:first-child,th:first-child{text-align:left}
+td:first-child{font-weight:600}td:last-child{font-family:var(--mono);font-size:14px}
+tr:hover{background:#f2f9f9}
+.dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:11px;background:#8293aa}
+.bpu .dot{background:#dc682e}.trt .dot{background:#039982}
+.note{color:var(--muted);font-size:14px;margin:15px 0;max-width:82em}
+#source{margin-top:50px;scroll-margin-top:26px}
+.cards{display:grid;grid-template-columns:1fr 1fr;gap:20px;align-items:start}
+article{background:#fff;border:1px solid var(--line);border-radius:14px;overflow:hidden}
+article .top{padding:25px 28px 23px;border-top:4px solid #e9854f}
+article:last-child .top{border-color:#17a388}
+.tag{color:#995022}article:last-child .tag{color:#04725c}
+h3{font-size:25px;letter-spacing:-.035em;margin:5px 0 8px}
+article p{font-size:15px;line-height:1.7;color:var(--muted)}
+article .button{background:#12243b;color:white;margin-top:21px;font-size:14px}
+details{border-top:1px solid var(--line);padding:14px 28px;font-size:14px}
+summary{cursor:pointer;color:#324c62;font-weight:600}
+details img{display:block;width:100%;margin:18px auto}
+footer{border-top:1px solid var(--line);font-size:13px;color:var(--muted);padding:30px 0 40px}
+footer p+p{margin-top:7px}
+html[lang="en"] [lang="zh-CN"],html[lang="zh-CN"] [lang="en"]{display:none}
+@media(max-width:900px){
+ .hero{grid-template-columns:1fr;gap:34px;padding:37px 0 46px}.shell{width:min(700px,92%)}.hero p{max-width:none}
+ h1{font-size:clamp(42px,8.8vw,62px)}h1 span{display:inline-block;margin-left:.25em;font-size:.8em}
+ .cards{grid-template-columns:1fr}.links{gap:15px}th,td{padding:13px 14px}
+}
+@media(max-width:600px){
+ nav{min-height:64px}.brand{gap:6px;font-size:16px}.brand svg{width:25px}.links a{display:none}
+ .hero{gap:28px;padding:31px 0 33px}h1{margin:15px 0 17px}h1 span{display:block;margin:6px 0 0;font-size:.88em}.hero p{font-size:15px}
+ .actions{gap:18px;margin-top:22px}.viewer{padding:8px}select{padding:6px 4px;font-size:12px}.scale{margin-top:10px}
+ main{padding:36px 0}.row{gap:6px}.meta{font-size:11px}.control{padding-bottom:8px}
+ .table-wrap{overflow:visible;background:none;border:0}
+ table,tbody{display:block}thead{position:absolute;clip-path:inset(100%);width:1px;overflow:hidden}
+ tr{display:grid;grid-template-columns:repeat(4,1fr);background:white;padding:11px 12px;margin-bottom:9px;border-radius:9px;border:1px solid var(--line)}
+ td,td:last-child{font:500 13px/1.6 system-ui;text-align:left;padding:0;border:0;font-variant-numeric:tabular-nums}
+ td:first-child{grid-column:1/-1;font-weight:700;font-size:14px;margin-bottom:8px}
+ td[data-label]:before{content:attr(data-label);display:block;font-size:11px;color:#52657a}
+ article .top,details{padding:19px}#source{margin-top:31px}
+}
+@media(max-width:685px){
+ h1 span{display:block;margin:6px 0 0}.links{gap:10px}
+ .version{display:none}.control select{max-width:47%}
+}
+@media(max-width:365px){
+ .actions .button{gap:9px;padding:11px 12px}.actions{gap:12px}.actions a+a{font-size:13px}
+}
+</style>
+</head>
+<body>
+<header>
+  <div class="shell">
+    <nav>
+      <div class="brand">
+        <svg viewBox="0 0 48 42" fill="none" stroke="currentColor" stroke-width="2.7" stroke-linejoin="round" aria-hidden="true"><path d="M2 12 24 2 46 12 24 22Z M2 21 24 31 46 21 M2 30 24 40 46 30"/></svg>
+        Depth Pro 2-S <span class="version">@VERSION@</span>
+      </div>
+      <div class="links">
+        <a href="#results"><span lang="zh-CN">实机评测</span><span lang="en">Benchmarks</span></a>
+        <a href="#source"><span lang="zh-CN">源码下载</span><span lang="en">Source</span></a>
+        <button id="language" type="button"><span lang="zh-CN">English</span><span lang="en">简体中文</span></button>
+      </div>
+    </nav>
+    <div class="hero">
+      <div>
+        <div class="eyebrow">MONOCULAR DEPTH &nbsp; / &nbsp; C++17</div>
+        <h1>Depth Pro 2<span lang="zh-CN">双平台量化部署</span><span lang="en">on the edge</span></h1>
+        <p lang="zh-CN">从单张 RGB 图像估计米制深度。用同一帧画面对比 RDK S100P 和 Jetson Orin Nano 的实机输出，查看量化如何影响预测。</p>
+        <p lang="en">Estimate metric depth from a single RGB image. Compare results from the RDK S100P and Jetson Orin Nano on the same frame.</p>
+        <div class="actions">
+          <a class="button" href="#source"><span lang="zh-CN">选择部署平台</span><span lang="en">Choose a platform</span><span aria-hidden="true">↓</span></a>
+          <a href="#results"><span lang="zh-CN">查看测量结果</span><span lang="en">View results</span></a>
+        </div>
+      </div>
+      <div class="viewer">
+        <div class="control">
+          <select id="left" aria-label="左侧参考图">
+            <option value="rgb">RGB</option><option value="sensor">Kinect</option><option value="fp32">PyTorch FP32</option>
+          </select>
+          <span>vs</span>
+          <select id="right" aria-label="右侧模型">
+            <option value="bpu">S100P · INT16</option><option value="float">Jetson · FP16</option><option value="selective">Jetson · INT8 FC1 10+11</option>
+          </select>
+        </div>
+        <div class="stage" id="stage">
+          <div class="panel" id="after"></div><div class="panel" id="before"></div><div class="divider"></div>
+          <input id="split" type="range" min="0" max="100" value="45" aria-label="拖动比较左右图像">
+        </div>
+        <div class="scale"><span>0.5 m</span><div class="spectrum"><i></i></div><span>4.5 m</span></div>
+      </div>
+    </div>
+  </div>
+</header>
+<main class="shell">
+  <section id="results">
+    <div class="row">
+      <h2 lang="zh-CN">实机评测</h2><h2 lang="en">On-device measurements</h2>
+      <div class="meta">TUM RGB-D / fr1/desk · <span id="count"></span> <span lang="zh-CN">帧</span><span lang="en">frames</span> · 320×512</div>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead><tr>
+          <th scope="col"><span lang="zh-CN">模型与精度</span><span lang="en">Model and precision</span></th>
+          <th scope="col">AbsRel ↓</th><th scope="col">RMSE (m) ↓</th><th scope="col">δ1 ↑</th>
+          <th scope="col"><span lang="zh-CN">相对 FP32 偏差 ↓</span><span lang="en">Median vs FP32 ↓</span></th>
+        </tr></thead>
+        <tbody id="metrics"></tbody>
+      </table>
+    </div>
+    <p class="note" lang="zh-CN">前三项使用 0.3–5 米的 Kinect 配准深度作为参考。末列为相同深度范围内相对 FP32 的中位偏差。实测引擎使用 71 张非公开校准图。公开校准示例使用独立的 fr3/cabinet 序列，已在开发机验证导出。结果仅覆盖此室内评测场景。</p>
+    <p class="note" lang="en">The first three metrics use registered Kinect depth at 0.3–5 m. The last uses FP32 depth in the same range. Device models used 71 private calibration images. The public fr3/cabinet example was tested through host export. Measurements cover one indoor sequence.</p>
+  </section>
+  <section id="source">
+    <div class="row">
+      <h2 lang="zh-CN">选择部署平台</h2><h2 lang="en">Choose a platform</h2>
+      <span class="meta">C++17 &nbsp; · &nbsp; Python &nbsp; · &nbsp; Apache-2.0</span>
+    </div>
+    <div class="cards">
+      <article>
+        <div class="top">
+          <div class="tag">dev/bpu &nbsp; / &nbsp; INT16</div>
+          <h3>RDK S100P</h3>
+          <p lang="zh-CN">按 token 缩放编码器的 24 个 LayerNorm。用 OpenExplorer 编译 HBM，在板端通过 DNN/UCP 运行。</p>
+          <p lang="en">Rescale 24 encoder LayerNorms per token, compile the HBM with OpenExplorer and run with DNN/UCP.</p>
+          <a class="button" href="depthpro2-bpu.zip" download><span lang="zh-CN">下载 BPU 源码</span><span lang="en">Get BPU source</span> <span>ZIP ↓</span></a>
+        </div>
+        <details>
+          <summary><span lang="zh-CN">查看 LayerNorm 舍入模拟</span><span lang="en">Inspect the LayerNorm simulation</span></summary>
+          <img src="data:image/png;base64,@LAYERNORM@" alt="LayerNorm · INT16 rounding">
+          <p lang="zh-CN">8 帧上的对称 INT16 模拟。按 token 缩放后，24 层舍零比例的中位数从 75.5% 降到 9.1%。图中没有使用芯片内部读数。</p>
+          <p lang="en">A symmetric INT16 simulation on eight frames. Median rounding to zero over 24 layers fell from 75.5% to 9.1%. The simulation does not measure hardware internals.</p>
+        </details>
+      </article>
+      <article>
+        <div class="top">
+          <div class="tag">dev/tensorrt &nbsp; / &nbsp; FP16 + INT8</div>
+          <h3>Jetson Orin Nano</h3>
+          <p lang="zh-CN">优先使用 FP16 混合精度。可按块量化 FC1，检查引擎层精度，并在没有摄像头时回放三路视频。</p>
+          <p lang="en">Start with mixed FP16. Select FC1 blocks for INT8, inspect the engine and replay three streams without cameras.</p>
+          <a class="button" href="depthpro2-tensorrt.zip" download><span lang="zh-CN">下载 TensorRT 源码</span><span lang="en">Get TensorRT source</span> <span>ZIP ↓</span></a>
+        </div>
+        <details>
+          <summary><span lang="zh-CN">查看 FC1 逐层量化实验</span><span lang="en">Inspect the FC1 sensitivity study</span></summary>
+          <img src="data:image/png;base64,@SENSITIVITY@" alt="FC1 · ONNX Runtime CPU">
+          <p lang="zh-CN">公开校准集，ONNX Runtime CPU，8 帧。只量化第 10、11 块时相对 FP32 的中位偏差为 0.089%，量化全部 12 块为 0.844%。</p>
+          <p lang="en">Eight frames with public calibration, ONNX Runtime CPU. Median deviation from FP32 was 0.089% for blocks 10 and 11 together and 0.844% for all twelve.</p>
+        </details>
+      </article>
+    </div>
+    <p class="note" lang="zh-CN">解压后从 README.zh-CN.md 开始。请自行获取上游模型权重和对应平台 SDK。源码包不包含权重或编译产物。</p>
+    <p class="note" lang="en">Unzip and start with README.md. Supply your own upstream checkpoint and board SDK. Downloads exclude model weights and compiled binaries.</p>
+  </section>
+</main>
+<footer class="shell">
+  <p><span lang="zh-CN">独立研究项目。自有代码采用</span><span lang="en">Independent research project. Original code under</span> <a href="https://www.apache.org/licenses/LICENSE-2.0">Apache-2.0</a> · <a href="https://github.com/apple-aiml-research/ml-depth-pro-2/blob/main/LICENSE_MODEL">Apple Depth Pro 2</a> <span lang="zh-CN">模型和衍生物限非商业研究。</span><span lang="en">models and derivatives are limited to non-commercial research.</span></p>
+  <p><a href="https://cvg.cit.tum.de/data/datasets/rgbd-dataset">TUM RGB-D Benchmark</a> · Sturm et al. · <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a> · <span lang="zh-CN">第 14 号样本经过裁剪、缩放和深度着色。Kinect 灰色区域为缺测。</span><span lang="en">Frame 14 cropped, resized and colorized. Gray marks missing Kinect depth.</span></p>
+</footer>
+<script>
+const el = id => document.getElementById(id)
+const results = @RESULTS@
+el("count").textContent = results.frames
+const labels = ["AbsRel ↓","RMSE (m) ↓","δ1 ↑","vs FP32 ↓"]
+for (const [key, model] of [
+  ["fp32", "PyTorch · FP32"], ["bpu", "S100P · BPU INT16"], ["float", "Orin Nano · FP16"],
+  ["selective", "Orin Nano · INT8 FC1 10 + 11"], ["fc1_qdq", "Orin Nano · INT8 FC1 0–11"]
+]) {
+  const d = results.summary[key]
+  const row = el("metrics").insertRow()
+  row.className = key === "bpu" || key === "fp32" ? key : "trt"
+  row.insertCell().innerHTML = '<span class="dot"></span>' + model
+  const values = [d.abs_rel.toFixed(4), d.rmse_m.toFixed(4), (100*d.delta1).toFixed(2) + "%",
+                  key === "fp32" ? "—" : (100*d.fp32_med_rel).toFixed(3) + "%"]
+  values.forEach((v,i) => {
+    const cell = row.insertCell()
+    cell.dataset.label = labels[i]
+    cell.textContent = v
+  })
+}
+
+// Pixel origins in the 1600 × 850 comparison plate from research/plot.py.
+const origins = {rgb:[29,60], sensor:[549,60], fp32:[1069,60], bpu:[29,438], float:[549,438], selective:[1069,438]}
+document.querySelector(".viewer").style.setProperty("--desk", "url(data:image/png;base64,@DESK@)")
+function panels(){
+  for(const [choice,panel] of [["left","before"],["right","after"]]){
+    const [x,y] = origins[el(choice).value]
+    el(panel).style.backgroundPosition = (100*x/(1600-503)) + "% " + (100*y/(850-314)) + "%"
+  }
+}
+el("left").onchange = el("right").onchange = panels
+el("split").oninput = () => el("stage").style.setProperty("--split", el("split").value + "%")
+panels()
+function language(en){
+  document.documentElement.lang = en ? "en" : "zh-CN"
+  el("left").ariaLabel = en ? "Left reference" : "左侧参考图"
+  el("right").ariaLabel = en ? "Right model" : "右侧模型"
+  el("split").ariaLabel = en ? "Drag to compare images" : "拖动比较左右图像"
+}
+el("language").onclick = () => language(document.documentElement.lang !== "en")
+language(location.search === "?en")
+</script>
+</body>
+</html>

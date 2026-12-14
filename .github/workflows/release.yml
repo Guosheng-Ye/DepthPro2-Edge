@@ -1,0 +1,72 @@
+name: Package both platforms
+on:
+  push:
+    tags: ['v*.*.*']
+  workflow_dispatch:
+    inputs:
+      deploy_pages:
+        description: Deploy the two development branches to GitHub Pages
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Build source archives and the offline home page
+        run: |
+          if [[ "$GITHUB_EVENT_NAME" == push ]]; then
+            python3 package_sources.py --version "$GITHUB_REF_NAME"
+          else
+            python3 package_sources.py
+          fi
+      - uses: actions/upload-artifact@v7
+        with:
+          name: depthpro2-source
+          path: dist/
+          if-no-files-found: error
+      - uses: actions/upload-pages-artifact@v5
+        if: inputs.deploy_pages
+        with:
+          path: dist/
+
+  draft:
+    if: github.event_name == 'push'
+    needs: package
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: depthpro2-source
+      - name: Create a draft with both source archives
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          unzip -p depthpro2-bpu.zip "depthpro2-bpu/docs/releases/$GITHUB_REF_NAME.md" > notes.md
+          gh release create "$GITHUB_REF_NAME" depthpro2-bpu.zip depthpro2-tensorrt.zip \
+            --repo "$GITHUB_REPOSITORY" --verify-tag --draft \
+            --title "Depth Pro 2-S · $GITHUB_REF_NAME" --notes-file notes.md
+
+  pages:
+    if: inputs.deploy_pages
+    needs: package
+    runs-on: ubuntu-24.04
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - name: Deploy the home page and source downloads
+        id: deploy
+        uses: actions/deploy-pages@v5

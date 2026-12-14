@@ -11,4 +11,31 @@ Run the [host tests](docs/guide.md#local-tests) before and after quantization ch
 
 Share source, aggregate results and appropriately credited public examples only. Keep weights, engines, calibration, recordings, SDK files, private paths and network addresses out of contributions. Original code is under [Apache-2.0](LICENSE). Document the source, license and modifications for public examples in [NOTICE.md](NOTICE.md).
 
-Maintainers with both branch references available can run `python3 package_sources.py` to create source ZIPs in `dist/`. It archives committed files from each branch, preferring local branches over remote-tracking references. Source ZIPs can be used independently of Git.
+## Home page and releases
+
+From a full Git clone, run `python3 package_sources.py` and open `dist/index.html` in a browser. The comparison, figures and metrics work offline. Keep both ZIPs beside the HTML for the download buttons. Add `?en` to open the English page. The script prefers local branch tips, falling back to origin for branches you have not checked out. Use `--out` for another directory. The source ZIPs omit the site template, CI configuration and packaging script.
+
+**Host tests** runs on pushes and pull requests targeting the two development branches. It checks Python tests, the exporter CLI and the C++ core on Ubuntu. Device SDKs, model export and board tests run separately.
+
+**Package both platforms** can be run manually from the Actions tab. Run from `dev/bpu` with the default inputs to download a preview artifact containing the page and both archives. To host that preview, first choose GitHub Actions in Settings → Pages. Enabling `deploy_pages` on a manual run deploys the current development downloads and page to the site's configured audience. A tag push never deploys Pages.
+
+### Prepare a version
+
+One Git tag refers to one commit. Use a matching pair of annotated tags so an older release can still be packaged when either branch advances. Put the same release notes under `docs/releases/` in both branches. The [v0.1.0 notes](docs/releases/v0.1.0.md) illustrate the format.
+
+After reviewing both branch tips, a maintainer can prepare local tags and test the matching archives in a fresh directory. Run these commands only for an untagged version.
+
+```bash
+version=v0.1.0
+git tag -a "tensorrt/$version" dev/tensorrt -m "Jetson $version"
+git tag -a "$version" dev/bpu -m "S100P $version"
+python3 package_sources.py --version "$version" --out "dist/$version"
+```
+
+When ready to share the tags, push the TensorRT tag first and the BPU tag second. The latter triggers the draft workflow. It reads the paired tags, takes the bilingual notes from the BPU archive and attaches both ZIPs to one GitHub Release draft. Publishing the draft is a separate action. Git tags themselves are visible to repository readers when pushed.
+
+## 主页与发布
+
+在有两条分支的完整仓库运行 `python3 package_sources.py`，打开 `dist/index.html` 即可离线查看对比图。两个 ZIP 应保留在同一目录。手动运行 **Package both platforms** 默认只生成预览包。启用 GitHub Pages 后，勾选 `deploy_pages` 才会将当前开发版主页和下载文件部署到站点。
+
+每个版本用一对标签分别标记两个后端。上方命令只在本地创建标签并试打包。正式提交版本时先推送 `tensorrt/v0.1.0`，再推送 `v0.1.0`。后者触发自动打包和 GitHub Release 草稿创建。推送后的标签对仓库读者可见，草稿需另行发布。
