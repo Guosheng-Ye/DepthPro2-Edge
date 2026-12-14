@@ -17,20 +17,20 @@ Choose a [bug report, benchmark or feature request](https://github.com/Guosheng-
 
 ## Home page and releases
 
-From a full Git clone, run `python3 package_sources.py` and open `dist/index.html` in a browser. The comparison, figures and metrics work offline. Keep both ZIPs beside the HTML for the download buttons. The [live comparison](https://guosheng-ye.github.io/DepthPro2-Edge/) links to the current development packages and the latest stable release. The web preview uses `site/social-preview.png`, a 1280 × 640 render of `site/social-preview.svg`. Add `?en` to open the English page. The script prefers local branch tips, falling back to origin for branches you have not checked out. Use `--out` for another directory. The source ZIPs omit the site template, CI configuration and packaging script.
+From a full Git clone, run `python3 package_sources.py` and open `dist/index.html` in a browser. The comparison, figures and metrics work offline. Keep both ZIPs beside the HTML for the download buttons. The [live comparison](https://guosheng-ye.github.io/DepthPro2-Edge/) shows the deployed version and links to both packages and the latest release. The web preview uses `site/social-preview.png`, a 1280 × 640 render of `site/social-preview.svg`. Add `?en` to open the English page. The script prefers local branch tips, falling back to origin for branches you have not checked out. Use `--out` for another directory. The source ZIPs omit the site template, CI configuration and packaging script.
 
 **Host tests** runs on pushes and pull requests targeting the two development branches. It checks Python tests, the exporter CLI and the C++ core on Ubuntu. Device SDKs, model export and board tests run separately.
 
-**Package both platforms** can be run manually from the Actions tab. Run from `dev/bpu` with the default inputs to download a preview artifact containing the page and both archives. To host that preview, first choose GitHub Actions in Settings → Pages. Enabling `deploy_pages` on a manual run deploys the current development downloads and page to the site's configured audience. A tag push never deploys Pages.
+**Package both platforms** can be run manually from the Actions tab. Run from `dev/bpu` with the default inputs to download a preview artifact containing the page and both archives. To host that preview, first choose GitHub Actions in Settings → Pages. To deploy a release, set `version` to the paired tag (for example `v0.1.1`) and check `deploy_pages`. Leaving the version blank uses the development branches. A tag push never deploys Pages.
 
 ### Prepare a version
 
-One Git tag refers to one commit. Use a matching pair of annotated tags so an older release can still be packaged when either branch advances. Put the same release notes under `docs/releases/` in both branches. The [v0.1.0 notes](docs/releases/v0.1.0.md) illustrate the format.
+One Git tag refers to one commit. Use a matching pair of annotated tags so an older release can still be packaged when either branch advances. Put the same release notes under `docs/releases/` in both branches. The [v0.1.1 notes](docs/releases/v0.1.1.md) illustrate the format.
 
 After reviewing both branch tips, a maintainer can prepare local tags and test the matching archives in a fresh directory. Run these commands only for an untagged version.
 
 ```bash
-version=v0.1.0
+version=v0.1.1
 git tag -a "tensorrt/$version" dev/tensorrt -m "Jetson $version"
 git tag -a "$version" dev/bpu -m "S100P $version"
 python3 package_sources.py --version "$version" --out "dist/$version"
@@ -40,6 +40,6 @@ When ready to share the tags, push the TensorRT tag first and the BPU tag second
 
 ## 主页与发布
 
-在有两条分支的完整仓库运行 `python3 package_sources.py`，打开 `dist/index.html` 即可离线查看对比图。两个 ZIP 应保留在同一目录。手动运行 **Package both platforms** 默认只生成预览包。启用 GitHub Pages 后，勾选 `deploy_pages` 才会将当前开发版主页和下载文件部署到站点。
+在有两条分支的完整仓库运行 `python3 package_sources.py`，打开 `dist/index.html` 即可离线查看对比图。两个 ZIP 应保留在同一目录。手动运行 **Package both platforms** 默认只生成预览包。勾选 `deploy_pages` 才会部署主页和两个下载包。将 `version` 设为配对标签版本（如 `v0.1.1`）可部署正式版，留空则使用开发分支。
 
-每个版本用一对标签分别标记两个后端。上方命令只在本地创建标签并试打包。正式提交版本时先推送 `tensorrt/v0.1.0`，再推送 `v0.1.0`。后者触发自动打包和 GitHub Release 草稿创建。推送后的标签对仓库读者可见，草稿需另行发布。
+每个版本用一对标签分别标记两个后端。上方命令只在本地创建标签并试打包。正式提交版本时先推送 `tensorrt/v0.1.1`，再推送 `v0.1.1`。后者触发自动打包和 GitHub Release 草稿创建。推送后的标签对仓库读者可见，草稿需另行发布。

@@ -79,7 +79,7 @@ For an unrectified image or video, replace `--fx` with `--camera=path/to/camera.
 
 ### Cameras and streams
 
-Both boards run the same C++17 `dp2_run` interface. Use the current development branch for these options. They were added after v0.1.0. Set `RUN` and `MODEL` from the [quick start](../README.md#quick-start).
+Both boards run the same C++17 `dp2_run` interface. Camera, recording and streaming options are available from v0.1.1. Set `RUN` and `MODEL` from the [quick start](../README.md#quick-start).
 
 ```bash
 # Snapshot, local camera recording and RTSP recording
