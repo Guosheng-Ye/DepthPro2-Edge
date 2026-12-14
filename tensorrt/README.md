@@ -1,0 +1,66 @@
+# Jetson Orin Nano · TensorRT
+
+维护范围包括 DP2-S 残差缩放、FC1 量化选层、TensorRT 引擎构建、C++ 单路推理和 CUDA 三路回放。只需本目录和同级 `common/`。从解压后的顶层目录执行命令。默认推荐 FP16 混合精度，INT8 用于精度和性能对照。
+
+## 1. 在开发机导出
+
+按[共用说明](../common/README.md)准备环境并设置路径。校准目录 `out/cal320/` 为 320×512，`out/cal288/` 为 288×512。只做单路时可省略前视导出、重命名及对应引擎构建。
+
+```bash
+python tensorrt/export_fc1.py --upstream "$DP2_SRC" --checkpoint "$DP2_CKPT" \
+  --calib out/cal320 --out out/trt320 --keep 10 11
+
+python tensorrt/export_fc1.py --upstream "$DP2_SRC" --checkpoint "$DP2_CKPT" \
+  --calib out/cal288 --out out/trt288 --float-only
+mv out/trt288/dp2s_float.onnx out/trt288/dp2s_front288.onnx
+```
+
+| 模型 | 处理方式 |
+|---|---|
+| `dp2s_float` | 320×512 浮点图，使用上游残差缩放，前四帧估计峰值，目标 64 |
+| `dp2s_fc1_qdq` | 12 个编码器块的 FC1 引入显式 INT8 Q/DQ，激活按张量、权重按输出通道 |
+| `dp2s_selective` | 只保留第 10、11 块 FC1 的激活和权重量化，编号从 0 开始 |
+| `dp2s_front288` | 288×512 前视浮点图，使用所给校准帧估计残差峰值 |
+
+[导出器](export_fc1.py)将输入通道缩放折入相邻的 LayerNorm 和 FC1 权重。[选层脚本](select_fc1.py)从原始 Q/DQ 图移除未选择层的量化节点，保留已折叠的通道缩放。请使用未经第三方优化的原始导出图。选择量化层时应预留未参与调参的场景。
+
+## 2. 在 Jetson 构建
+
+已测试 JetPack 6.2.1、TensorRT 10.3、CUDA 12.6、OpenCV 4.8。编译需要 TensorRT、ONNX Parser、CUDA 开发库、nvcc 和[共用依赖](../common/README.md)。将上一步的 ONNX 放到目标板 `models/`，只构建需要的引擎。
+
+```bash
+cmake -S tensorrt -B build-trt -DCMAKE_BUILD_TYPE=Release -DCMAKE_CUDA_ARCHITECTURES=87
+cmake --build build-trt -j1
+build-trt/dp2_build models/dp2s_float.onnx models/dp2s_float.engine
+build-trt/dp2_build models/dp2s_selective.onnx models/dp2s_selective.engine
+build-trt/dp2_build models/dp2s_front288.onnx models/dp2s_front288.engine
+RUN=build-trt/dp2_run
+MODEL=models/dp2s_float.engine
+```
+
+[构建器](src/build.cpp)允许 FP16，要求编码器第 0 块注意力 QKᵀ 和 Softmax 使用 FP32，以应对溢出。融合后引擎检查器只能展示部分边界精度。对照 12 层量化时另外构建 `dp2s_fc1_qdq.engine`。使用 `--layers=layers.json` 输出实际层信息，检查采用 INT8 的 GEMM。单路输入图像、视频、数值评测和测速见[共用说明](../common/README.md)。
+
+## 3. 无相机链路自测
+
+```bash
+bash tensorrt/smoke.sh build-trt models
+```
+
+[自测脚本](smoke.sh)使用 GStreamer 的 videotestsrc、pngenc、x264enc 和 mp4mux 生成测试图与三路合成 H.264 录像。先运行单路 FP16 和两层 INT8，再用 FP16 回放三路，临时文件自动清理。此测试用于验证程序能否完成解码、前处理、推理、深度换算和统计输出。
+
+## 4. 自有录像回放
+
+准备 `left.mp4`、`right.mp4`、`front.mp4` 以及同名标定 YAML。每路内参格式见[共用说明](../common/README.md)，有实测高度时可增加顶层字段 `camera_height_m`。左右视频对应 320×512 引擎，前视对应 288×512 引擎。末尾两个数字表示计时秒数与每路投喂速率，另有 2 秒预热。120 秒、20 FPS 时每路至少 2440 帧。
+
+```bash
+build-trt/dp2_three models/dp2s_float.engine models/dp2s_front288.engine \
+  /path/to/clips 120 20 replay.json
+```
+
+[三路程序](src/three.cpp)使用独立的 nvv4l2decoder、nvvidconv、TensorRT 执行上下文和 CUDA 流。每路仅保留最新待处理帧。原图缩小 2 或 2.5 倍时用 [CUDA 处理](src/rectify.cu)，其余比例用 OpenCV。配置 `-DDP2_CUDA_RECTIFY=OFF` 可关闭 CUDA 前处理。报告包含深度输出 FPS、最低滑动一秒帧数、延迟、队列替换次数及首帧 CUDA 与 OpenCV 最大像素差。延迟从计划读取时刻计算到深度输出。
+
+## 验证记录
+
+2026-12-14 在 Orin Nano 8GB 实机从整理后的源码编译了三个 C++ 程序，复用现有引擎验证单路 FP16 和两层 INT8。5 秒合成回放每路输出 100 帧，队列替换次数均为 0，首帧 CUDA 与 OpenCV 输出像素一致。此处没有实际摄像头输入。
+
+此前两轮 120 秒原尺寸录像回放中，FP16 三路各自平均 18.56–19.51 FPS。并行运行其他视觉任务，无法保证每路持续 20 FPS。新增 48 帧中，2–6 m 段相对原 FP32 的中位误差分别为 FP16 1.15%、12 层 INT8 10.66%、两层 INT8 1.43%。两层 INT8 未显示稳定的加速收益。
