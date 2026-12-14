@@ -1,0 +1,60 @@
+"""Convert rectified images to calibration tensors or paired PNG and FP32 references."""
+import argparse
+from pathlib import Path
+import sys
+
+import cv2
+import numpy as np
+import torch
+
+from export_utils import load_model
+
+
+@torch.no_grad()
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--upstream", required=True, type=Path)
+    parser.add_argument("--images", required=True, type=Path)
+    parser.add_argument("--size", default="320x512", help="Height x width, e.g. 320x512 or 288x512")
+    parser.add_argument("--out", required=True, type=Path)
+    parser.add_argument("--reference", type=Path, metavar="CHECKPOINT",
+                        help="Use this .pt to generate evaluation pairs instead of calibration tensors")
+    args = parser.parse_args()
+    try:
+        h, w = map(int, args.size.lower().split("x"))
+    except ValueError:
+        parser.error("--size must use HxW format, for example 320x512")
+    if min(h, w) <= 0 or h % 32 or w % 32:
+        parser.error("Expected positive multiples of 32")
+    files = sorted(p for p in args.images.iterdir() if p.suffix.lower() in {".jpg", ".jpeg", ".png", ".bmp"})
+    if not files:
+        parser.error("No input images")
+    if args.out.exists() and any(args.out.iterdir()):
+        parser.error("Use an empty output directory so different frame sets are not mixed")
+    args.out.mkdir(parents=True, exist_ok=True)
+    if args.reference:
+        model, transform = load_model(args.upstream, args.reference)
+    else:
+        sys.path.insert(0, str(args.upstream / "src"))
+        from depth_pro_2.model import to_normalized_tensor
+
+    for i, path in enumerate(files):
+        bgr = cv2.imread(str(path), cv2.IMREAD_COLOR)
+        if bgr is None or bgr.shape[0]*w != bgr.shape[1]*h:
+            raise ValueError(f"Unreadable image or incompatible aspect ratio: {path}")
+        small = cv2.resize(bgr, (w, h), interpolation=cv2.INTER_AREA)
+        rgb = cv2.cvtColor(small, cv2.COLOR_BGR2RGB)
+        stem = args.out / f"{i:06d}"
+        if args.reference:
+            ref = model(transform(rgb)[None])
+            if not cv2.imwrite(str(stem.with_suffix(".png")), small):
+                raise OSError(f"Cannot save {stem}.png")
+            ref.numpy().astype("<f4").tofile(stem.with_suffix(".ref"))
+        else:
+            x = to_normalized_tensor(rgb, torch.device("cpu"))[None]
+            np.save(stem.with_suffix(".npy"), x.numpy())
+    print(f"Wrote {len(files)} frames at {h}x{w} to {args.out}")
+
+
+if __name__ == "__main__":
+    main()
