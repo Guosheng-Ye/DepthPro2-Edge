@@ -5,10 +5,19 @@ import unittest
 
 import numpy as np
 
-from common.export_utils import Calibration
+from common.export_utils import Calibration, export_parser
 
 
 class CalibrationTest(unittest.TestCase):
+    def test_export_paths(self):
+        parser = export_parser("test")
+        base = ["--calib", "data", "--out", "out"]
+        args = parser.parse_args(base)
+        self.assertEqual(args.upstream, Path("third_party/ml-depth-pro-2"))
+        self.assertEqual(args.checkpoint, Path("models/depthpro2-s-bgcc6f8bg3.pt"))
+        args = parser.parse_args(base + ["--upstream", "../src", "--checkpoint", "other.pt"])
+        self.assertEqual((args.upstream, args.checkpoint), (Path("../src"), Path("other.pt")))
+
     def setUp(self):
         tmp = TemporaryDirectory()
         self.addCleanup(tmp.cleanup)

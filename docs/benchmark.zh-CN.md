@@ -31,8 +31,7 @@ mkdir -p out/tum
 curl -fL https://cvg.cit.tum.de/rgbd/dataset/freiburg1/rgbd_dataset_freiburg1_desk.tgz \
   -o out/tum/desk.tgz
 python research/tum.py out/tum/desk.tgz out/tum/data --count 48
-python common/prepare.py --upstream "$DP2_SRC" --images out/tum/data/rgb \
-  --reference "$DP2_CKPT" --size 320x512 --out out/tum/fp32
+python common/prepare.py --images out/tum/data/rgb --out out/tum/fp32 --reference
 ```
 
 [采样脚本](../research/tum.py)保留时间戳互为最近邻且相差不超过 10 毫秒的 RGB 和深度帧，按时间排序后等间隔选出 48 对。时间差中位数 7.1325 毫秒，最大 9.980 毫秒。原始文件名保存在 `out/tum/data/pairs.json`。
@@ -41,21 +40,29 @@ python common/prepare.py --upstream "$DP2_SRC" --images out/tum/data/rgb \
 
 ## 2. 板端运行
 
-按[当前分支说明](../README.zh-CN.md)编译程序、准备模型、设置 `RUN` 和 `MODEL`。数据只需复制 `out/tum/data/rgb` 到板端相同相对路径。按设备选择对应命令。
+按[当前分支说明](../README.zh-CN.md)编译程序、准备模型。数据只需复制 `out/tum/data/rgb` 到板端相同相对路径。按设备选择对应命令。
 
 **RDK S100P**
 
 ```bash
-"$RUN" "$MODEL" out/tum/data/rgb --fx=420 --warmup=2 --inverse-out=out/tum/pred/bpu
+./build/dp2_run out/tum/data/rgb --fx=420 --warmup=2 --inverse-out=out/tum/pred/bpu
 ```
 
-**Orin Nano** · 在板端用 `dp2_build` 将三份 ONNX 分别编译成同名引擎。选层引擎量化第 10、11 块的 FC1。如只测试一种引擎，循环里只保留对应名称。
+**Orin Nano** · 在板端用 `dp2_build` 将三份 ONNX 分别编译成同名引擎。选层引擎量化第 10、11 块的 FC1。每种引擎可以单独运行。
 
 ```bash
-for name in float selective fc1_qdq; do
-  "$RUN" "models/dp2s_${name}.engine" out/tum/data/rgb --fx=420 --warmup=2 \
-    --inverse-out="out/tum/pred/$name"
-done
+./build/dp2_run models/dp2s_float.engine out/tum/data/rgb \
+  --fx=420 --warmup=2 --inverse-out=out/tum/pred/float
+```
+
+```bash
+./build/dp2_run models/dp2s_selective.engine out/tum/data/rgb \
+  --fx=420 --warmup=2 --inverse-out=out/tum/pred/selective
+```
+
+```bash
+./build/dp2_run models/dp2s_fc1_qdq.engine out/tum/data/rgb \
+  --fx=420 --warmup=2 --inverse-out=out/tum/pred/fc1_qdq
 ```
 
 将每个输出目录传回开发机的 `out/tum/pred/`。每组包含 `000000.bin` 至 `000047.bin`，每份文件是 320 × 512 小端 float32 原始逆深度。[评分脚本](../research/score.py)将正逆深度换算为 `Z = 420 / (512 × inverse_depth)`。

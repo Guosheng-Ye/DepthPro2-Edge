@@ -11,8 +11,9 @@ import numpy as np
 runner = Path(sys.argv[1]).resolve()
 
 
-def run(*args, error=None):
-    result = subprocess.run([runner, "stub", *args, "--warmup=0"], cwd=work,
+def run(*args, error=None, short=False):
+    model = [] if short else ["stub"]
+    result = subprocess.run([runner, *model, *args, "--warmup=0"], cwd=work,
                             text=True, capture_output=True, timeout=20)
     if error:
         assert result.returncode and error in result.stderr, result
@@ -45,6 +46,12 @@ with TemporaryDirectory() as tmp:
             assert cv2.absdiff(preview, streamed).mean() < 15
         sys.exit(0)
 
+    run("--demo", short=True, error="Missing default model")
+    (work / "models").mkdir()
+    (work / "models/depthpro2-s_320x512_int16_nashm.hbm").touch()
+    run("--demo", short=True)
+    assert cv2.imread(str(work / "out/demo/000000_color.png")).shape == (32, 64, 3)
+    run("--demo", "--fx=500", short=True, error="Run --demo without")
     (work / "frames").mkdir()
     for i in range(3):
         frame = np.full((64, 160, 3), 255 * (i % 2), np.uint8)
@@ -66,3 +73,5 @@ with TemporaryDirectory() as tmp:
     read_video("depth.mp4", 2, 12)
     run("frames/1.png", "--fx=64", "--crop", "--inverse-out=raw")
     assert (work / "raw/000000.bin").stat().st_size == 64 * 32 * 4
+    run("frames/1.png", "--fx=64", "--crop", "--inverse-out=short", short=True)
+    assert (work / "raw/000000.bin").read_bytes() == (work / "short/000000.bin").read_bytes()

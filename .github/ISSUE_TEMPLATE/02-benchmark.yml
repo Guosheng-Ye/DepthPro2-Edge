@@ -11,7 +11,7 @@ body:
     id: setup
     attributes:
       label: Device, SDK and version / 设备、SDK 与项目版本
-      placeholder: Orin Nano 8 GB, JetPack 6.2.1, TensorRT 10.3, v0.1.1
+      placeholder: Orin Nano 8 GB, JetPack 6.2.1, TensorRT 10.3, v0.1.2
     validations:
       required: true
   - type: dropdown

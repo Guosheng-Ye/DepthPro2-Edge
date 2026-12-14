@@ -19,10 +19,17 @@ using Clock = std::chrono::steady_clock;
 volatile std::sig_atomic_t stopping = 0;
 void stopCapture(int) { stopping = 1; }
 
+#ifdef DP2_TENSORRT
+constexpr auto defaultModel = "models/dp2s_float.engine";
+#else
+constexpr auto defaultModel = "models/depthpro2-s_320x512_int16_nashm.hbm";
+#endif
+
 const char* keys =
   "{help h    |      | show usage }"
-  "{@engine   |      | compiled depth model }"
+  "{@input    |      | source, or a compiled model followed by the source }"
   "{@source   |      | image, directory, video, camera index, /dev/videoN, RTSP URL or gst: pipeline ending in appsink }"
+  "{demo      |      | run one generated test image and save PNGs to out/demo }"
   "{fx        |0     | rectified image focal length in pixels at source width }"
   "{camera    |      | camera calibration YAML or JSON for unrectified input }"
   "{crop      |      | center crop to model aspect ratio before resizing }"
@@ -78,31 +85,44 @@ void openVideo(cv::VideoWriter& video, const fs::path& path, double fps, cv::Siz
 
 int main(int argc, char** argv) try {
   cv::CommandLineParser args(argc, argv, keys);
-  if (args.has("help") || argc < 3) {
+  args.about(std::string("dp2_run [model] source --fx=PIXELS or --camera=cam.yaml\n") +
+             "Default model: " + defaultModel + "\nTry: ./build/dp2_run --demo");
+  if (args.has("help") || argc < 2) {
     args.printMessage();
     return args.has("help") ? 0 : 2;
   }
-  const auto source = args.get<std::string>("@source");
+  const bool demo = args.has("demo");
+  const auto first = args.get<std::string>("@input");
+  const auto second = args.get<std::string>("@source");
+  const auto source = second.empty() ? first : second;
+  const std::string model = second.empty() ? defaultModel : first;
   const auto camera = args.get<std::string>("camera");
-  const auto dest = args.get<std::string>("out");
+  auto dest = args.get<std::string>("out");
   const auto videoPath = args.get<std::string>("video-out");
   const auto streamOut = args.get<std::string>("stream-out");
   double fps = args.get<double>("fps");
   const auto inverseDir = args.get<std::string>("inverse-out");
   const auto report = args.get<std::string>("report");
-  const double fx = args.get<double>("fx"), height = args.get<double>("height");
+  double fx = args.get<double>("fx");
+  const double height = args.get<double>("height");
   const int bench = args.get<int>("bench"), warmup = args.get<int>("warmup");
   const int limit = bench > 0 ? bench : args.get<int>("frames");
   const bool eval = args.has("eval");
   if (!args.check()) { args.printErrors(); return 2; }
   if (!std::isfinite(fps) || fps < 0) throw std::invalid_argument("Expected a nonnegative --fps");
-  if (!std::isfinite(fx) || (camera.empty() ? fx <= 0 : fx != 0))
+  if (demo && (!source.empty() || eval || !camera.empty() || fx != 0))
+    throw std::invalid_argument("Run --demo without a source, calibration or evaluation data");
+  if (!demo && source.empty()) throw std::invalid_argument("Provide a source or run --demo");
+  if (!demo && (!std::isfinite(fx) || (camera.empty() ? fx <= 0 : fx != 0)))
     throw std::invalid_argument("Specify either --camera=calib.yaml or --fx=PIXELS");
   if (height < 0 || !std::isfinite(height) || (height > 0 && camera.empty()))
     throw std::invalid_argument("Height correction needs a calibrated camera");
   if (bench < 0 || limit < 0 || warmup < 0 || (eval && bench))
     throw std::invalid_argument("Use nonnegative counts and run --eval separately from --bench");
   cv::setNumThreads(2);
+  if (second.empty() && !fs::is_regular_file(model))
+    throw std::runtime_error("Missing default model: " + model +
+                             ". Run from the project root or pass a model path before the source.");
 
   md::CameraModel cam;
   if (!camera.empty()) cam = md::CameraModel::fromYaml(YAML::LoadFile(camera));
@@ -110,7 +130,9 @@ int main(int argc, char** argv) try {
   cv::VideoCapture cap;
   const bool gst = source.rfind("gst:", 0) == 0;
   const bool live = gst || isDevice(source) || source.find("://") != std::string::npos;
-  if (!live && fs::is_directory(source)) {
+  if (demo) {
+    if (dest.empty()) dest = "out/demo";
+  } else if (!live && fs::is_directory(source)) {
     for (auto& f : fs::directory_iterator(source))
       if (f.is_regular_file() && imageFile(f.path())) files.push_back(f.path());
     std::sort(files.begin(), files.end());
@@ -140,13 +162,22 @@ int main(int argc, char** argv) try {
     if (bgr.empty()) throw std::runtime_error("Cannot decode " + files[i].string());
     return true;
   };
-  cv::Mat bgr;
-  if (!read(0, bgr)) throw std::runtime_error("No frames");
-  Engine engine(args.get<std::string>("@engine"));
+  Engine engine(model);
 #ifdef DP2_TENSORRT
   if (args.has("layers")) engine.inspect(args.get<std::string>("layers"));
 #endif
   const int w = engine.width(), h = engine.height();
+  cv::Mat bgr;
+  if (demo) {
+    fx = w;
+    bgr.create(h, w, CV_8UC3);
+    for (int y = 0; y < h; ++y)
+      for (int x = 0; x < w; ++x)
+        bgr.at<cv::Vec3b>(y,x) = cv::Vec3b(255*x/w, 255*y/h, ((x/32 + y/32) % 2) ? 180 : 60);
+    std::cout << "Synthetic input for a pipeline check. Saving depth PNGs to " << dest << '\n';
+  } else if (!read(0, bgr)) {
+    throw std::runtime_error("No frames");
+  }
   if (camera.empty()) {
     cam.image_size = bgr.size();
     cam.P = cam.K = cv::Matx33d(fx, 0, bgr.cols * .5, 0, fx, bgr.rows * .5, 0, 0, 1);
