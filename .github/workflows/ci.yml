@@ -1,0 +1,40 @@
+name: Host tests
+on:
+  push:
+    branches: [dev/bpu, dev/tensorrt]
+  pull_request:
+    branches: [dev/bpu, dev/tensorrt]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+      - name: Install CPU dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libopencv-dev libyaml-cpp-dev
+          python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
+          python -m pip install numpy onnx opencv-python-headless
+      - name: Python tests and exporter CLI
+        run: |
+          python -m unittest discover -s tests -v
+          if test -d bpu; then
+            python bpu/export.py --help
+          else
+            python tensorrt/export_fc1.py --help
+          fi
+      - name: C++17 depth and metric tests
+        run: |
+          cmake -S common -B build-host -DCMAKE_BUILD_TYPE=Release
+          cmake --build build-host -j2
+          ctest --test-dir build-host --output-on-failure --no-tests=error
