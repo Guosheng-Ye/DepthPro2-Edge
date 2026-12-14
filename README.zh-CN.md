@@ -17,7 +17,7 @@
 
 使用 C++17 从相机、RTSP、图片或视频估计米制深度。开发机用 OpenExplorer 编译 INT16 模型，S100P 通过 DNN/UCP 调用 BPU 推理。
 
-**当前分支** `dev/bpu` · [切换到 `dev/tensorrt`](https://github.com/Guosheng-Ye/DepthPro2-Edge/tree/dev/tensorrt) · [交互演示](https://guosheng-ye.github.io/DepthPro2-Edge/) · [v0.1.0 版本说明](docs/releases/v0.1.0.md)
+**当前分支** `dev/bpu` · [切换到 `dev/tensorrt`](https://github.com/Guosheng-Ye/DepthPro2-Edge/tree/dev/tensorrt) · [交互演示](https://guosheng-ye.github.io/DepthPro2-Edge/) · [v0.1.1 版本说明](docs/releases/v0.1.1.md)
 
 ## 公开样本对比
 
