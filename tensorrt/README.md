@@ -4,13 +4,19 @@
 
 ## 1. 在开发机导出
 
-按[共用说明](../common/README.md)准备环境和默认目录。校准目录 `out/cal320/` 为 320×512，`out/cal288/` 为 288×512。使用 320×512 引擎时可省略 288×512 模型的导出、重命名与构建。
+按[共用说明](../common/README.md)准备环境和 320×512 校准目录 `out/cal320/`。如果已按首页导出，可跳过此命令。
 
 ```bash
 python tensorrt/export_fc1.py --calib out/cal320 --out out/trt320 --keep 10 11
+```
 
+按[首页](../README.zh-CN.md#快速开始)传输 320×512 的 ONNX。仅在需要 16∶9 全视场或第 4 节自测时，再准备以下模型。这里从公开校准图上下各裁掉 16 行。自有 16∶9 图像直接换成对应图片目录即可。将 `jetson` 换成实际 SSH 目标。
+
+```bash
+python common/prepare.py --images out/tum/cabinet/rgb --size 288x512 --crop --out out/cal288
 python tensorrt/export_fc1.py --calib out/cal288 --out out/trt288 --float-only
 mv out/trt288/dp2s_float.onnx out/trt288/dp2s_front288.onnx
+scp out/trt288/dp2s_front288.onnx jetson:depthpro2-tensorrt/models/
 ```
 
 | 模型 | 处理方式 |
@@ -33,17 +39,20 @@ cmake --build build -j1
 ./build/dp2_run --demo
 ```
 
-默认模型为 `models/dp2s_float.engine`。在 `out/demo/` 查看两张 PNG。需要选层 INT8 或多路基准时再分别构建以下引擎。
+默认模型为 `models/dp2s_float.engine`。在 `out/demo/` 查看两张 PNG。从 `Layers=` 到 `Saved` 约需 3–4 分钟，中间可能没有新日志。可选 INT8 对照需要以下两种引擎。
 
 ```bash
 ./build/dp2_build models/dp2s_selective.onnx models/dp2s_selective.engine
+./build/dp2_build models/dp2s_fc1_qdq.onnx models/dp2s_fc1_qdq.engine
 ```
+
+另有 16∶9 模型时，执行以下命令。
 
 ```bash
 ./build/dp2_build models/dp2s_front288.onnx models/dp2s_front288.engine
 ```
 
-[构建器](src/build.cpp)允许 FP16，要求编码器第 0 块注意力 QKᵀ 和 Softmax 使用 FP32，以应对溢出。融合后引擎检查器只能展示部分边界精度。对照 12 层量化时另外构建 `dp2s_fc1_qdq.engine`。使用 `--layers=layers.json` 输出实际层信息，检查采用 INT8 的 GEMM。单路输入图像、视频、数值评测和测速见[共用说明](../common/README.md)。
+[构建器](src/build.cpp)允许 FP16，要求编码器第 0 块注意力 QKᵀ 和 Softmax 使用 FP32，以应对溢出。融合后引擎检查器只能展示部分边界精度。使用 `--layers=layers.json` 输出实际层信息，检查采用 INT8 的 GEMM。单路输入图像、视频、数值评测和测速见[共用说明](../common/README.md)。
 
 ## 3. 相机、流媒体与录像
 
@@ -58,7 +67,7 @@ Jetson 的 CSI 相机可通过相应的驱动和 GStreamer 插件接入。以下
 
 ## 4. 可选的合成数据自测
 
-这项测试需要上文的三个引擎。只有 FP16 引擎时，使用 `./build/dp2_run --demo` 即可。
+这项测试需要 `dp2s_float`、`dp2s_selective` 和 `dp2s_front288` 三个引擎。只有 FP16 引擎时，使用 `./build/dp2_run --demo` 即可。
 
 ```bash
 bash tensorrt/smoke.sh build models
@@ -78,6 +87,8 @@ bash tensorrt/smoke.sh build models
 [三路程序](src/three.cpp)使用独立的 nvv4l2decoder、nvvidconv、TensorRT 执行上下文和 CUDA 流。每路仅保留最新待处理帧。原图缩小 2 或 2.5 倍时用 [CUDA 处理](src/rectify.cu)，其余比例用 OpenCV。配置 `-DDP2_CUDA_RECTIFY=OFF` 可关闭 CUDA 前处理。报告包含深度输出 FPS、最低滑动一秒帧数、延迟、队列替换次数及首帧 CUDA 与 OpenCV 最大像素差。延迟从计划读取时刻计算到深度输出。
 
 ## 验证记录
+
+v0.2.0 采用[公开校准与评测结果](../docs/benchmark.zh-CN.md)。Orin Nano 8GB 上的[引擎层信息摘要](../docs/results/jetson-int8.json)显示，FP16 混合精度、选层 INT8、全部 FC1 INT8 分别有 0、2、12 个 FC1 使用 INT8 数据和权重。
 
 v0.1.2 已在 Orin Nano 8GB 上重新编译。内置自测、默认 FP16 模型、显式选层 INT8 模型和合成视频录制均已跑通。同一输入使用默认和显式 FP16 路径时，两种 PNG 输出逐字节一致。
 

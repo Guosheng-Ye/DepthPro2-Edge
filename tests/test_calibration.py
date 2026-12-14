@@ -6,9 +6,16 @@ import unittest
 import numpy as np
 
 from common.export_utils import Calibration, export_parser
+from common.prepare import center_crop
 
 
 class CalibrationTest(unittest.TestCase):
+    def test_center_crop_preserves_pixel_coordinates(self):
+        x = np.arange(320*512).reshape(320, 512)
+        np.testing.assert_array_equal(center_crop(x, 288, 512), x[16:-16])
+        np.testing.assert_array_equal(center_crop(x, 320, 512), x)
+        np.testing.assert_array_equal(center_crop(x, 1, 1), x[:, 96:-96])
+
     def test_export_paths(self):
         parser = export_parser("test")
         base = ["--calib", "data", "--out", "out"]

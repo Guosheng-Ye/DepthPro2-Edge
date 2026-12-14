@@ -1,23 +1,25 @@
 # From an RGB frame to a depth measurement
 
-Run commands from the repository root. Both branches use the same RGB normalization, camera conventions and metric definitions. Export on a development machine. Build the runtime against the target SDK.
+Run from the extracted package root. Export on the development host. The compiled C++ runner on the board needs no Python environment.
 
 ## Development machine
 
-The tested Python setup used Python 3.12, PyTorch 2.15, ONNX 1.23.2 and timm 1.0.31. Use the [upstream checkout](https://github.com/apple-aiml-research/ml-depth-pro-2) with its demo scripts. Supply your own DP2-S checkpoint. No checkpoint is downloaded by these commands.
+Use Linux x86-64, Python 3.12 with venv, Git and curl. Read Apple's [code license](https://github.com/apple-aiml-research/ml-depth-pro-2/blob/main/LICENSE) and [model license](https://github.com/apple-aiml-research/ml-depth-pro-2/blob/main/LICENSE_MODEL) first. The [setup script](../common/setup_cpu.sh) fetches only the tested upstream snapshot including the demo, creates `.venv`, uses temporary space on the project disk and installs CPU PyTorch before the other export dependencies. It leaves an existing `third_party/ml-depth-pro-2` checkout in place. Skip curl if you already have the specified checkpoint.
 
 ```bash
-git clone https://github.com/apple-aiml-research/ml-depth-pro-2.git third_party/ml-depth-pro-2
-git -C third_party/ml-depth-pro-2 checkout aa389cbb0b74341664ed663a0966c859905cd6c0
-python3 -m venv .venv
-source .venv/bin/activate
-python -m pip install -r common/requirements.txt -e third_party/ml-depth-pro-2
-mkdir -p models data/calibration data/evaluation
+bash common/setup_cpu.sh
+source common/activate.sh
+curl -fL --retry 3 --retry-all-errors https://ml-site.cdn-apple.com/models/depth-pro-2/depthpro2-s-bgcc6f8bg3.pt -o models/depthpro2-s-bgcc6f8bg3.pt
 ```
 
-Place your DP2-S checkpoint at `models/depthpro2-s-bgcc6f8bg3.pt`. Skip cloning if you already have the upstream repo. Use `--upstream ../ml-depth-pro-2` on preparation and export commands or `--checkpoint ../weights/dp2s.pt` on the exporter to override these paths. In a fresh terminal run `source .venv/bin/activate` first.
+The [upstream S checkpoint](https://github.com/apple-aiml-research/ml-depth-pro-2/blob/aa389cbb0b74341664ed663a0966c859905cd6c0/README.md) is about 97 MB. We used the complete checkout including the demo at `aa389cbb0b74341664ed663a0966c859905cd6c0`. In each new shell run `source common/activate.sh` to activate the environment and set OMP and MKL to four threads and OpenBLAS to one. Exporters accept `--upstream ../ml-depth-pro-2` and `--checkpoint ../weights/dp2s.pt`.
 
-The tested upstream revision is `aa389cbb0b74341664ed663a0966c859905cd6c0`. Other versions may change model or graph node names.
+**Manual install** for an existing virtual environment on Linux x86-64. The CPU setup used PyTorch 2.15.0, torchvision 0.29.2, ONNX 1.23.2 and timm 1.0.32. On other systems install a compatible torch and torchvision build first, then run the second command. Use the thread counts above for the published studies.
+
+```bash
+python -m pip install --index-url https://download.pytorch.org/whl/cpu torch==2.15.0 torchvision==0.29.2
+python -m pip install -r common/requirements.txt -e third_party/ml-depth-pro-2
+```
 
 ## Calibration and held-out data
 
@@ -35,7 +37,7 @@ For optional evaluation, put held-out images in `data/evaluation/`. Use `--refer
 python common/prepare.py --images data/evaluation --out out/eval320 --reference
 ```
 
-Use a fresh output directory for each set. The tool preserves aspect ratio and applies area downsampling. The size argument is height × width. For 16:9 input add `--size 288x512` and export a separate model.
+Use a fresh output directory for each set. The tool requires matching aspect ratios by default. Add `--crop` to center-crop first and account for the cropped width when scaling focal length. The tool preserves aspect ratio and applies area downsampling. The size argument is height × width. For 16:9 input add `--size 288x512` and export a separate model.
 
 | Artifact | Meaning |
 |---|---|
@@ -47,19 +49,25 @@ Exporters read tensors in filename order and retain the first tensor as the expo
 
 ## Public calibration
 
-If you have no calibration images, use the [TUM RGB-D fr3/cabinet archive](https://cvg.cit.tum.de/data/datasets/rgbd-dataset/download) with the upstream environment above. Keep [fr1/desk](benchmark.md) separate for evaluation. Start with a fresh `out/cal320` directory.
+After installing the environment, run this once if you have no calibration images. Skip it if you already ran it from the quick start.
 
 ```bash
-mkdir -p out/tum
-curl -fL https://cvg.cit.tum.de/rgbd/dataset/freiburg3/rgbd_dataset_freiburg3_cabinet.tgz \
-  -o out/tum/cabinet.tgz
-python research/tum.py out/tum/cabinet.tgz out/tum/cabinet --calibration --count 48
-python common/prepare.py --images out/tum/cabinet/rgb --out out/cal320
+bash research/prepare_tum.sh calibration
 ```
 
-Continue with the exporter command in the [quick start](../README.md#quick-start). Skip its initial `common/prepare.py` command. The [sampler](../research/tum.py) selects 48 of 1,147 RGB images by evenly spaced indices after timestamp sorting. It crops rows 40–439 and resizes with area filtering. The dataset is credited in [NOTICE](../NOTICE.md).
+The [helper](../research/prepare_tum.sh) downloads [TUM RGB-D](https://cvg.cit.tum.de/data/datasets/rgbd-dataset/download) fr3/cabinet to `out/tum/cabinet.tgz`. For offline use place the archive there in advance. Allow 484 MiB for the calibration archive and 329 MiB for evaluation. If a download stops, keep the .part file and rerun the same command to resume. The [sampler](../research/tum.py) selects 48 of 1,147 RGB images by evenly spaced indices after timestamp sorting. It crops rows 40–439 and resizes with area filtering. See [data credits](../NOTICE.md).
 
-This example was tested through host export of the BPU ONNX with 48 compiler calibration inputs and the three TensorRT ONNX graphs. The board measurements use earlier models with separate calibration. For deployment, sample a range of distances and scenes representative of your camera.
+The outputs are `out/tum/cabinet/rgb/` and `out/cal320/`. Continue with the exporter in the [quick start](../README.md#quick-start). Reserve [fr1/desk](benchmark.md) for evaluation. Use empty output directories when repeating a run. For a TLS connection failure try curl with `-4` and check that the archive is complete. To rebuild just the tensors, run the following and update the exporter path accordingly.
+
+```bash
+python common/prepare.py --images out/tum/cabinet/rgb --out out/cal320-new
+```
+
+## Compiling for the target
+
+**RDK S100P**. Obtain the S100/S600 CPU image `registry.d-robotics.cc/deliver/ai_toolchain_ubuntu_22_s100_s600_cpu:v3.7.0` from D-Robotics. Allow 20 GiB of available memory. The host build took about 73 minutes. Inspect `out/bpu320/hb_compile.log` for progress. If a Reshape warning is followed by `Reset batch_size=1`, verify that calibration resumes. The final 100% progress mark preceded completion by about five minutes. Wait for `The hb_compile completes running.` before copying the HBM.
+
+**Jetson Orin Nano**. Transfer the ONNX files and build engines on the target with its own CUDA and TensorRT stack. Allow 3–4 minutes per engine. Check the layer report for INT8 execution and keep FP16 as the baseline. An ONNX file with quantization nodes alone cannot confirm which kernels the GPU used.
 
 ## Target device
 

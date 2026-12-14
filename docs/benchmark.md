@@ -1,82 +1,75 @@
 # Public RGB-D evaluation
 
-[简体中文](benchmark.zh-CN.md) · [Back to deployment](../README.md) · [Full precision results](results/tum.json)
+[简体中文](benchmark.zh-CN.md) · [Deployment](../README.md) · [Scores](results/tum.json)
 
-**One scene, 48 paired frames, 320 × 512.** We ran the same RGB files through unmodified PyTorch FP32 and four device models. The two selected INT8 layers track FP32 more closely than all twelve. Their sensor errors are nearly identical in this scene.
+**Calibration and evaluation use separate scenes.** We built new models with 48 fr3/cabinet frames and evaluated 48 RGB and registered depth pairs from fr1/desk. INT16 ran in the OE x86 simulator using the compiled HBM. TensorRT ran on an Orin Nano 8 GB.
 
-![Frame 14, RGB, Kinect depth and four predictions on one scale](figures/desk.png)
+![Frame 14, RGB input, registered depth and four predictions](figures/desk.png)
 
-Frame 14 from the [TUM RGB-D Benchmark](https://cvg.cit.tum.de/data/datasets/rgbd-dataset), Sturm et al., [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Cropped and resized. All depth panels use the same 0.5–4.5 m color range. Gray marks missing returns. The plot clips colors only. See [timestamps and credit](../NOTICE.md).
+Frame 14 from [TUM RGB-D](https://cvg.cit.tum.de/data/datasets/rgbd-dataset), Sturm et al., [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Cropped and resized with a shared 0.5–4.5 m color scale. Gray marks missing returns. Only the display clips colors. [Credit and timestamps](../NOTICE.md)
 
-## What the numbers mean
-
-| Model | AbsRel ↓ | RMSE (m) ↓ | δ1 ↑ | Median vs FP32 ↓ |
+| Model and execution | AbsRel ↓ | RMSE (m) ↓ | δ1 ↑ | Median vs FP32 ↓ |
 |---|---:|---:|---:|---:|
-| PyTorch FP32 | 0.1397 | 0.2139 | 86.50% | — |
-| RDK S100P · INT16 | 0.1668 | 0.2506 | 77.33% | 2.345% |
-| Orin Nano · FP16 | 0.1401 | 0.2142 | 86.27% | 0.098% |
-| Orin Nano · INT8 FC1 10 + 11 | 0.1404 | 0.2145 | 86.28% | 0.206% |
-| Orin Nano · INT8 FC1 0–11 | 0.1403 | 0.2143 | 86.39% | 0.731% |
+| PyTorch FP32 | 0.13973 | 0.21393 | 86.50% | — |
+| INT16 HBM · OE x86 SIM | 0.15375 | 0.24104 | 82.02% | 2.056% |
+| Orin Nano · FP16 | 0.14015 | 0.21424 | 86.27% | 0.098% |
+| Orin Nano · INT8 FC1 10 + 11 | 0.14019 | 0.21515 | 86.36% | 0.185% |
+| Orin Nano · INT8 FC1 0–11 | 0.14180 | 0.21824 | 85.77% | 0.874% |
 
-- **Kinect reference.** Use the same 0.3–5 m registered sensor mask for every model, covering 6,555,667 pixels in total. For prediction Z and sensor depth D, compute mean `|Z − D| / D`, root mean square error in meters, and the fraction satisfying `D / 1.25 < Z < 1.25 × D`. Average each metric over frames with equal frame weights. Nonpositive inverse depths become zero and remain in the score. None occurred in this run.
-- **FP32 reference.** Use a separate mask where the FP32 depth F is 0.3–5 m. Take the median of `|Z / F − 1|` per frame and the median across frames. This includes effects of graph rewrites, precision and runtime. It does not depend on Kinect coverage.
-- **Scope.** Results come from a single indoor sequence with correlated frames, sensor holes and time offsets. No scale fitting, ground correction or prediction clipping. The C++ binaries were rebuilt and used existing 320 × 512 models calibrated separately with 71 private frames. The public inputs and scoring are reproducible. Recalibration on other images can change the numbers. These file runs do not measure live camera throughput.
+The first three columns use 6,555,667 valid Kinect pixels in 0.3–5 m. Compute mean absolute relative error, RMS error and the fraction of depth ratios strictly between 1/1.25 and 1.25 per frame, then average frames equally. Nonpositive inverse depth counts as zero meters. The last column uses a separate 0.3–5 m mask on FP32 depths and takes the median of per-frame medians of `abs(Z / Z_FP32 − 1)`. No scale fitting or ground correction.
 
-## 1. Prepare on the host
+One indoor sequence gives no evidence about 6–20 m accuracy or device speed. The [historical measurements](results/tum-legacy.json) used 71 private calibration images and device models. S100P deviation there was 2.345%. Both calibration and execution changed.
 
-Follow [host setup](guide.md#development-machine). Use OpenCV 4.5.1 or newer and fresh output directories. For calibration use another scene such as [fr3/cabinet](guide.md#public-calibration).
+## 1. Prepare the evaluation frames on the host
 
-```bash
-mkdir -p out/tum
-curl -fL https://cvg.cit.tum.de/rgbd/dataset/freiburg1/rgbd_dataset_freiburg1_desk.tgz \
-  -o out/tum/desk.tgz
-python research/tum.py out/tum/desk.tgz out/tum/data --count 48
-python common/prepare.py --images out/tum/data/rgb --out out/tum/fp32 --reference
-```
-
-The [sampler](../research/tum.py) pairs mutually nearest RGB and depth timestamps within 10 ms and picks 48 evenly spaced indices in time order. Median gap 7.1325 ms, maximum 9.980 ms. See `out/tum/data/pairs.json` for the original file names.
-
-Both streams use rows 40–439 of the registered 640 × 480 images. Resize to 512 × 320 with area filtering for RGB and exact nearest neighbor for depth. Keep the existing registration. Following [TUM's file format](https://cvg.cit.tum.de/data/datasets/rgbd-dataset/file_formats), use the default 525 px focal length scaled by 512/640 to 420 px and divide 16-bit sensor values by 5000 to obtain meters. Zero means missing depth.
-
-## 2. Run on the target
-
-Build the [branch runtime and models](../README.md). Copy only `out/tum/data/rgb` to the same relative path on the target. Use the commands for your board below. Each TensorRT command works independently.
-
-**RDK S100P**
+First build the model using public calibration in the [quick start](../README.md#quick-start). The [helper](../research/prepare_tum.sh) downloads a separate sequence or uses an existing `out/tum/desk.tgz`. Run it once.
 
 ```bash
-./build/dp2_run out/tum/data/rgb --fx=420 --warmup=2 --inverse-out=out/tum/pred/bpu
+source common/activate.sh
+bash research/prepare_tum.sh evaluation
 ```
 
-**Orin Nano** · Build the three engines on the Jetson with `dp2_build` using the matching ONNX base names. The selective engine uses FC1 blocks 10 and 11.
+The sampler keeps mutual nearest timestamps within 10 ms and takes 48 uniformly spaced pairs. Median gap was 7.1325 ms and maximum 9.980 ms. It crops rows 40–439 and uses area interpolation for RGB and exact nearest neighbors for depth. Focal length scales from 525 px by 512/640 to 420 px. Divide raw depth by 5000 for meters. Zero marks missing depth. See `out/tum/data/pairs.json` for timestamps and `out/tum/fp32` for unmodified PyTorch references.
+
+## 2. Evaluate on Jetson
+
+On the host replace `jetson` with your SSH destination. Send only RGB images. These commands assume the board package was extracted in the user's home directory.
 
 ```bash
-./build/dp2_run models/dp2s_float.engine out/tum/data/rgb \
-  --fx=420 --warmup=2 --inverse-out=out/tum/pred/float
+ssh jetson 'mkdir -p ~/depthpro2-tensorrt/out/tum/data'
+scp -r out/tum/data/rgb jetson:depthpro2-tensorrt/out/tum/data/
 ```
+
+In the package root on the board run the following.
 
 ```bash
-./build/dp2_run models/dp2s_selective.engine out/tum/data/rgb \
-  --fx=420 --warmup=2 --inverse-out=out/tum/pred/selective
+./build/dp2_run out/tum/data/rgb --fx=420 --warmup=2 --inverse-out=out/tum/pred/float
 ```
+
+**Optional INT8 runs.** Build the corresponding engines in the quick start first. The inspector identifies matrix multiplications that use INT8 inputs and weights.
 
 ```bash
-./build/dp2_run models/dp2s_fc1_qdq.engine out/tum/data/rgb \
-  --fx=420 --warmup=2 --inverse-out=out/tum/pred/fc1_qdq
+./build/dp2_run models/dp2s_selective.engine out/tum/data/rgb --fx=420 --warmup=2 --inverse-out=out/tum/pred/selective --layers=selective.json
+./build/dp2_run models/dp2s_fc1_qdq.engine out/tum/data/rgb --fx=420 --warmup=2 --inverse-out=out/tum/pred/fc1_qdq --layers=fc1_qdq.json
 ```
 
-Each folder should contain 48 files from `000000.bin` to `000047.bin`. Return those folders to `out/tum/pred/` on the host. Each file is the raw 320 × 512 little-endian float32 inverse depth. The [scorer](../research/score.py) converts positive predictions using `Z = 420 / (512 × inverse_depth)`.
-
-## 3. Score and plot on the host
-
-With one model, replace the brace expansion below with a single folder, e.g. `out/tum/pred/float`. The FP32 row is always included.
+Back on the host, retrieve predictions and score them. Each directory contains `000000.bin` through `000047.bin` with 320×512 little-endian float32 inverse depths.
 
 ```bash
-python research/score.py out/tum/data out/tum/fp32 \
-  out/tum/pred/{bpu,float,selective,fc1_qdq} --out out/tum/scores.json
+mkdir -p out/tum/pred
+scp -r jetson:depthpro2-tensorrt/out/tum/pred/. out/tum/pred/
+python research/score.py out/tum/data out/tum/fp32 out/tum/pred/float --out out/tum/float.json
 ```
 
-The [comparison plot](../research/plot.py) needs the `bpu`, `float` and `selective` directories. Frame 14 was chosen for its desk edges and monitors. All 48 frames contribute to the table.
+If you ran all three engines, compare them in one report.
+
+```bash
+python research/score.py out/tum/data out/tum/fp32 out/tum/pred/float out/tum/pred/selective out/tum/pred/fc1_qdq --out out/tum/scores.json
+```
+
+## 3. Plot on the host
+
+[Plotting](../research/plot.py) automatically includes available predictions for the selected frame. Reserve `bpu` for board runs and `hbm` for simulation. Append `--models float` to show just that result.
 
 ```bash
 python -m pip install 'matplotlib>=3.6'

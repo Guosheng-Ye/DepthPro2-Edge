@@ -2,7 +2,7 @@
 
 [简体中文](quantization.zh-CN.md) · [Export](../tensorrt/export_fc1.py) · [FC1 selector](../tensorrt/select_fc1.py) · [Measurements](results/sensitivity.json)
 
-**Start with FP16 mixed precision.** If your goal is to study INT8, use encoder blocks 10 and 11 as a starting point. They produced the smallest individual depth changes on this sample. Neither tested INT8 engine consistently outperformed FP16 in [single-stream speed](../README.md#results).
+**Start with FP16 mixed precision.** If your goal is to study INT8, use encoder blocks 10 and 11 as a starting point. They produced the smallest individual depth changes on this sample. Neither tested INT8 engine consistently outperformed FP16 in [single-stream speed](../README.md#historical-device-results).
 
 ![ONNX Runtime CPU measurements with one FC1 quantized and one FC1 restored](figures/sensitivity.png)
 
@@ -21,7 +21,9 @@ The dashed lines show the selected pair (**0.089%**) and all twelve (**0.844%**)
 
 With the [original 71 private calibration images](results/sensitivity_71.json), the same CPU study measured **0.081%** for blocks 10 and 11 and **1.110%** for all twelve. Blocks 10 and 11 still ranked lowest individually. The largest improvement from restoring a layer shifted to block 2. Layer choices should be rechecked when calibration changes.
 
-For each frame, compare inverse depths with `|ref / max(pred, 1e-9) − 1|` on positive FP32 references. The focal factor cancels in the depth ratio. Use the median over pixels and then the median of eight frames. This diagnostic includes all positive reference depths. The separate [48-frame TensorRT test](benchmark.md) uses a 0.3–5 m reference interval and actual Jetson engines built with the original calibration. The selected pair measured **0.206%** versus **0.731%** for all twelve.
+For each frame, compare inverse depths with `|ref / max(pred, 1e-9) − 1|` on positive FP32 references. The focal factor cancels in the depth ratio. Use the median over pixels and then the median of eight frames. This diagnostic includes all positive reference depths. The separate [48-frame TensorRT test](benchmark.md) uses a 0.3–5 m reference interval and actual Jetson engines built with 48 public calibration frames. The selected pair measured **0.185%** versus **0.874%** for all twelve. The [engine inspection summary](results/jetson-int8.json) shows 0, 2 and 12 INT8 FC1 layers in the three engines.
+
+Run `source common/activate.sh` before exporting and generating references. On a Core Ultra 7 255H with PyTorch 2.15.0 CPU, changing the export and reference thread count from four to three shifted the 12-block CPU result from 0.844% to 1.059%. ONNX Runtime used four threads throughout. Recheck on your target device.
 
 ## How the graph changes
 
@@ -34,6 +36,7 @@ For each frame, compare inverse depths with `|ref / max(pred, 1e-9) − 1|` on p
 Use [public calibration](guide.md#public-calibration) and the full 12-block graph from the [quick start](../README.md#quick-start) and [prepare the paired PNG and FP32 files](benchmark.md). To redraw the plot alone use `docs/results/sensitivity.json` as input.
 
 ```bash
+source common/activate.sh
 python -m pip install onnxruntime==1.22.0 'matplotlib>=3.6'
 python tensorrt/sensitivity.py out/trt320/dp2s_fc1_qdq.onnx out/tum/fp32 \
   --out out/tum/sensitivity.json

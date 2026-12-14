@@ -21,7 +21,9 @@
 
 换成原来的 71 张非公开校准图，[同一组 CPU 实验](results/sensitivity_71.json)测得第 10、11 块一起量化时偏差 **0.081%**，12 块全部量化时 **1.110%**。单独量化偏差最小的仍是第 10、11 块，但恢复浮点后改善最大的变成了第 2 块。更换校准集后值得重新检查选层结果。
 
-基于逆深度，在 FP32 参考值为正的像素上计算 `|ref / max(pred, 1e-9) − 1|`，同一焦距因子在深度比值中抵消。先取像素中位数，再取 8 帧中位数。这项诊断覆盖所有正参考值。[另一次 48 帧板端评测](benchmark.zh-CN.md)使用原校准集构建的 TensorRT 引擎和 0.3–5 米的参考范围，量化两层、十二层相对 FP32 的中位偏差分别为 **0.206%** 和 **0.731%**。
+基于逆深度，在 FP32 参考值为正的像素上计算 `|ref / max(pred, 1e-9) − 1|`，同一焦距因子在深度比值中抵消。先取像素中位数，再取 8 帧中位数。这项诊断覆盖所有正参考值。[另一次 48 帧板端评测](benchmark.zh-CN.md)使用 48 帧公开校准图构建的 TensorRT 引擎和 0.3–5 米的参考范围。量化两层、十二层相对 FP32 的中位偏差分别为 **0.185%** 和 **0.874%**。[引擎层信息摘要](results/jetson-int8.json)显示三个引擎分别有 0、2、12 个 FC1 实际使用 INT8。
+
+在导出和生成参考值前先执行 `source common/activate.sh`。在 Core Ultra 7 255H 和 PyTorch 2.15.0 CPU 版上，将导出和参考值计算从 4 线程换到 3 线程，12 层的 CPU 测试结果从 0.844% 变为 1.059%。ONNX Runtime 始终使用 4 线程。部署精度请在目标设备上复核。
 
 ## 计算图的改动
 
@@ -34,6 +36,7 @@
 先准备[公开校准集](../common/README.md#公开校准样例)，再按[快速开始](../README.zh-CN.md)生成完整 12 块量化图，准备[成对的 PNG 和 FP32 参考文件](benchmark.zh-CN.md)。只重绘图表时，可直接将绘图输入换为 `docs/results/sensitivity.json`。
 
 ```bash
+source common/activate.sh
 python -m pip install onnxruntime==1.22.0 'matplotlib>=3.6'
 python tensorrt/sensitivity.py out/trt320/dp2s_fc1_qdq.onnx out/tum/fp32 \
   --out out/tum/sensitivity.json

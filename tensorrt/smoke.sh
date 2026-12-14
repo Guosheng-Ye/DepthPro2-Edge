@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Run from the source root. Only synthetic images are generated.
 set -euo pipefail
-build=${1:-build-trt}
+build=${1:-build}
 models=${2:-models}
 tmp=$(mktemp -d)
 cleanup() {

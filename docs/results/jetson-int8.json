@@ -1,0 +1,100 @@
+{
+  "float": {
+    "layer_count": 174,
+    "int8_fc1": []
+  },
+  "selective": {
+    "layer_count": 171,
+    "int8_fc1": [
+      {
+        "block": 10,
+        "data": "Int8",
+        "weights": "Int8",
+        "tactic": "sm80_xmma_gemm_i8i8_i8i32_f32_tn_n_tilesize128x128x64_stage3_warpsize2x2x1_tensor16x8x32_by_fusion_tactic"
+      },
+      {
+        "block": 11,
+        "data": "Int8",
+        "weights": "Int8",
+        "tactic": "sm80_xmma_gemm_i8i8_i8i32_f32_tn_n_tilesize128x128x64_stage3_warpsize2x2x1_tensor16x8x32_by_fusion_tactic"
+      }
+    ]
+  },
+  "fc1_qdq": {
+    "layer_count": 171,
+    "int8_fc1": [
+      {
+        "block": 0,
+        "data": "Int8",
+        "weights": "Int8",
+        "tactic": "sm80_xmma_gemm_i8i8_i8i32_f32_tn_n_tilesize128x128x64_stage3_warpsize2x2x1_tensor16x8x32_by_fusion_tactic"
+      },
+      {
+        "block": 1,
+        "data": "Int8",
+        "weights": "Int8",
+        "tactic": "sm80_xmma_gemm_i8i8_i8i32_f32_tn_n_tilesize128x128x64_stage3_warpsize2x2x1_tensor16x8x32_by_fusion_tactic"
+      },
+      {
+        "block": 2,
+        "data": "Int8",
+        "weights": "Int8",
+        "tactic": "sm80_xmma_gemm_i8i8_i8i32_f32_tn_n_tilesize128x128x64_stage3_warpsize2x2x1_tensor16x8x32_by_fusion_tactic"
+      },
+      {
+        "block": 3,
+        "data": "Int8",
+        "weights": "Int8",
+        "tactic": "sm80_xmma_gemm_i8i8_i8i32_f32_tn_n_tilesize128x128x64_stage3_warpsize2x2x1_tensor16x8x32_by_fusion_tactic"
+      },
+      {
+        "block": 4,
+        "data": "Int8",
+        "weights": "Int8",
+        "tactic": "sm80_xmma_gemm_i8i8_i8i32_f32_tn_n_tilesize128x128x64_stage3_warpsize2x2x1_tensor16x8x32_by_fusion_tactic"
+      },
+      {
+        "block": 5,
+        "data": "Int8",
+        "weights": "Int8",
+        "tactic": "sm80_xmma_gemm_i8i8_i8i32_f32_tn_n_tilesize128x128x64_stage3_warpsize2x2x1_tensor16x8x32_by_fusion_tactic"
+      },
+      {
+        "block": 6,
+        "data": "Int8",
+        "weights": "Int8",
+        "tactic": "sm80_xmma_gemm_i8i8_i8i32_f32_tn_n_tilesize128x128x64_stage3_warpsize2x2x1_tensor16x8x32_by_fusion_tactic"
+      },
+      {
+        "block": 7,
+        "data": "Int8",
+        "weights": "Int8",
+        "tactic": "sm80_xmma_gemm_i8i8_i8i32_f32_tn_n_tilesize128x128x64_stage3_warpsize2x2x1_tensor16x8x32_by_fusion_tactic"
+      },
+      {
+        "block": 8,
+        "data": "Int8",
+        "weights": "Int8",
+        "tactic": "sm80_xmma_gemm_i8i8_i8i32_f32_tn_n_tilesize128x128x64_stage3_warpsize2x2x1_tensor16x8x32_by_fusion_tactic"
+      },
+      {
+        "block": 9,
+        "data": "Int8",
+        "weights": "Int8",
+        "tactic": "sm80_xmma_gemm_i8i8_i8i32_f32_tn_n_tilesize128x128x64_stage3_warpsize2x2x1_tensor16x8x32_by_fusion_tactic"
+      },
+      {
+        "block": 10,
+        "data": "Int8",
+        "weights": "Int8",
+        "tactic": "sm80_xmma_gemm_i8i8_i8i32_f32_tn_n_tilesize128x128x64_stage3_warpsize2x2x1_tensor16x8x32_by_fusion_tactic"
+      },
+      {
+        "block": 11,
+        "data": "Int8",
+        "weights": "Int8",
+        "tactic": "sm80_xmma_gemm_i8i8_i8i32_f32_tn_n_tilesize128x128x64_stage3_warpsize2x2x1_tensor16x8x32_by_fusion_tactic"
+      }
+    ]
+  }
+}

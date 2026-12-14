@@ -1,19 +1,25 @@
-# 共用输入、C++ 推理和评测
+# 开发环境、C++ 推理与评测
 
-下列命令从仓库或解压后的顶层目录执行。输入尺寸写作 H×W。测试使用 Python 3.12、PyTorch 2.15、ONNX 1.23.2 和 timm 1.0.31。导出需要完整的 [Apple 上游源码](https://github.com/apple-aiml-research/ml-depth-pro-2)，测试版本为 `aa389cbb0b74341664ed663a0966c859905cd6c0`。准备本地 DP2-S 权重，使用前阅读上游的[代码许可](https://github.com/apple-aiml-research/ml-depth-pro-2/blob/main/LICENSE)和[模型许可](https://github.com/apple-aiml-research/ml-depth-pro-2/blob/main/LICENSE_MODEL)。
+从解压后的项目根目录运行。开发机负责导出模型，板端运行 C++。已编译的板端程序无需 Python。
 
 ## 在开发机准备数据
 
+使用 Linux x86_64、Python 3.12（含 venv）、Git 和 curl。先阅读 Apple 的[代码许可](https://github.com/apple-aiml-research/ml-depth-pro-2/blob/main/LICENSE)和[模型许可](https://github.com/apple-aiml-research/ml-depth-pro-2/blob/main/LICENSE_MODEL)。[安装脚本](setup_cpu.sh)只获取本次验证的 Apple 源码快照（含 demo），创建 `.venv`，在工程盘使用临时目录，先装 CPU 版 PyTorch 再装其余导出依赖。已有 `third_party/ml-depth-pro-2` 时沿用本地版本。已有对应权重可跳过 curl。
+
 ```bash
-git clone https://github.com/apple-aiml-research/ml-depth-pro-2.git third_party/ml-depth-pro-2
-git -C third_party/ml-depth-pro-2 checkout aa389cbb0b74341664ed663a0966c859905cd6c0
-python3 -m venv .venv
-source .venv/bin/activate
-python -m pip install -r common/requirements.txt -e third_party/ml-depth-pro-2
-mkdir -p models data/calibration data/evaluation
+bash common/setup_cpu.sh
+source common/activate.sh
+curl -fL --retry 3 --retry-all-errors https://ml-site.cdn-apple.com/models/depth-pro-2/depthpro2-s-bgcc6f8bg3.pt -o models/depthpro2-s-bgcc6f8bg3.pt
 ```
 
-把自己的 DP2-S 权重放到 `models/depthpro2-s-bgcc6f8bg3.pt`。已有上游仓库可跳过克隆。路径不同可在准备和导出命令里加 `--upstream ../ml-depth-pro-2`，导出权重路径可用 `--checkpoint ../weights/dp2s.pt` 指定。新终端先执行 `source .venv/bin/activate`。
+[上游 S 模型](https://github.com/apple-aiml-research/ml-depth-pro-2/blob/aa389cbb0b74341664ed663a0966c859905cd6c0/README.md)约 97 MB。测试使用完整源码及 demo，提交为 `aa389cbb0b74341664ed663a0966c859905cd6c0`。新终端执行 `source common/activate.sh` 激活环境并设置 OMP、MKL 为 4 线程，OpenBLAS 为 1 线程。导出可指定 `--upstream ../ml-depth-pro-2`、`--checkpoint ../weights/dp2s.pt`。
+
+**已有 Python 环境** 可在独立环境手动安装依赖。以下是 Linux x86_64 的安装命令，CPU 版已验证 PyTorch 2.15.0、torchvision 0.29.2、ONNX 1.23.2 和 timm 1.0.32。使用其他系统时可先安装适用的 PyTorch 和 torchvision，再执行第二条。自备环境请自行设置上述线程数。
+
+```bash
+python -m pip install --index-url https://download.pytorch.org/whl/cpu torch==2.15.0 torchvision==0.29.2
+python -m pip install -r common/requirements.txt -e third_party/ml-depth-pro-2
+```
 
 **准备校准集**。把校正后的 16∶10 图片放入 `data/calibration/`。没有图片时跳到[公开校准样例](#公开校准样例)。两种方法任选一种。
 
@@ -31,23 +37,23 @@ python common/prepare.py --images data/evaluation --out out/eval320 --reference
 
 - `cal320/*.npy` 为单帧 `[1,3,320,512]` float32，RGB、ImageNet 归一化。已有符合格式的文件可直接复用。导出器按文件名顺序逐帧读取校准数据。
 - `eval320/` 中每对 `.png`、`.ref` 对应同一帧。`.ref` 是未经任何改写的原始 PyTorch FP32 逆深度，小端 float32，连续 H×W、无文件头。校准与评测分开存放。
-- 16∶9 画面增加 `--size 288x512`，为每种尺寸分别指定输出目录并导出对应模型。脚本拒绝拉伸图像。
+- 16∶9 画面增加 `--size 288x512`，为每种尺寸分别指定输出目录并导出对应模型。默认拒绝拉伸。仅在需要居中裁剪时加 `--crop`，相机焦距应按裁剪后的宽度换算。
 
 ## 公开校准样例
 
-没有自己的校准图时，可以使用 [TUM RGB-D fr3/cabinet](https://cvg.cit.tum.de/data/datasets/rgbd-dataset/download)。先按上文设置开发机环境和权重路径，跳过原来使用自有图像的两条命令。使用新的 `out/cal320` 目录，另留 [fr1/desk](../docs/benchmark.zh-CN.md) 做评测。
+没有自采图时，完成上方安装后直接运行下面这条命令。已经从首页执行过就跳过。
 
 ```bash
-mkdir -p out/tum
-curl -fL https://cvg.cit.tum.de/rgbd/dataset/freiburg3/rgbd_dataset_freiburg3_cabinet.tgz \
-  -o out/tum/cabinet.tgz
-python research/tum.py out/tum/cabinet.tgz out/tum/cabinet --calibration --count 48
-python common/prepare.py --images out/tum/cabinet/rgb --out out/cal320
+bash research/prepare_tum.sh calibration
 ```
 
-接下来从[首页](../README.zh-CN.md)的模型导出命令开始，无需重复准备校准数据。[采样脚本](../research/tum.py)将 1,147 张 RGB 图按时间戳排序后等间隔取 48 张，裁取第 40–439 行后用区域插值缩放。数据署名见[许可说明](../NOTICE.md)。
+[准备脚本](../research/prepare_tum.sh)从 [TUM RGB-D](https://cvg.cit.tum.de/data/datasets/rgbd-dataset/download) 下载 fr3/cabinet 到 `out/tum/cabinet.tgz`。已有该文件时直接读取，可提前放好压缩包离线使用。校准包约 484 MiB，评测包约 329 MiB。下载中断时保留同名的 .part 文件，重跑命令即可续传。[采样脚本](../research/tum.py)将 1,147 张 RGB 按时间戳排序，等间隔抽取 48 帧，裁取第 40–439 行后缩放。数据署名见 [NOTICE](../NOTICE.md)。
 
-此样例已在开发机导出 BPU ONNX 和 48 份编译器校准输入，以及三份 TensorRT ONNX。板端评测沿用了此前独立校准的模型。实际使用时，建议准备与目标相机、距离和场景分布匹配的校准数据。
+输出是 `out/tum/cabinet/rgb/` 和 `out/cal320/`。可直接返回[首页](../README.zh-CN.md#快速开始)导出模型。评测另用 [fr1/desk](../docs/benchmark.zh-CN.md)。重跑时使用空的输出目录。若 TLS 连接失败，可在下载命令中加入 `-4` 重试，先确认已有压缩包完整。仅需更新校准张量时可以单独运行以下命令，更换输出目录后也要更新导出路径。
+
+```bash
+python common/prepare.py --images out/tum/cabinet/rgb --out out/cal320-new
+```
 
 ## 板端运行
 
@@ -101,7 +107,7 @@ python common/prepare.py --images out/tum/cabinet/rgb --out out/cal320
 
 先按[板端运行](#板端运行)编译并放好模型。以下每条命令可以单独使用。请替换设备地址、标定文件和输入路径。
 
-| 输入 | 第二个位置参数 | 用法 |
+| 输入 | 输入源 | 用法 |
 |---|---|---|
 | Linux 相机 | `0`、`/dev/video0` 或 `/dev/v4l/by-id/…` | 通过 V4L2 打开。使用标定文件时会向设备请求标定分辨率 |
 | 网络相机 | `rtsp://camera.example:554/live` | 换成设备的完整 RTSP 地址。由 OpenCV 的视频后端解码 |
