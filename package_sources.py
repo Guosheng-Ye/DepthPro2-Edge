@@ -30,6 +30,9 @@ def build(out, version):
         subprocess.run(["git", "rev-parse", "--verify", ref + "^{commit}"], cwd=ROOT, check=True)
     page = (ROOT / "site/index.html").read_text(encoding="utf-8")
     page = page.replace("@VERSION@", escape(version or "dev"))
+    if version:
+        page = page.replace("/blob/dev/bpu/", f"/blob/{escape(version)}/")
+        page = page.replace("/blob/dev/tensorrt/", f"/blob/tensorrt/{escape(version)}/")
     for key, ref in refs.items():
         name = f"depthpro2-{key}"
         archive = out / f"{name}.zip"

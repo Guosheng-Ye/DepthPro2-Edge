@@ -97,6 +97,12 @@ cmake --build build -j1
 
 **没有自己的图片**可按[单平台评测](docs/benchmark.zh-CN.md)准备独立的 fr1/desk 序列，生成参考深度、评分和对比图。
 
+按评测文档把 RGB 文件夹传到板端后，可直接用第 14 号公开样本检查输出。
+
+```bash
+./build/dp2_run out/tum/data/rgb/000014.png --fx=420 --out=out/desk14
+```
+
 ## 相机与视频
 
 按场景选一条命令。把 `cam.yaml` 换成对应相机的标定文件。`--crop` 在输入和模型宽高比不同时居中裁剪并更新内参。

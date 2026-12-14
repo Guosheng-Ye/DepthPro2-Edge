@@ -97,6 +97,12 @@ For a different HBM, substitute its filename below.
 
 **No images yet?** Follow the [single-platform benchmark](docs/benchmark.md) to prepare the separate fr1/desk sequence, predict depth, score and plot.
 
+After copying the RGB folder to the board as described in the benchmark, try public frame 14.
+
+```bash
+./build/dp2_run out/tum/data/rgb/000014.png --fx=420 --out=out/desk14
+```
+
 ## Cameras and video
 
 Pick one example. Replace `cam.yaml` with the calibration for the source. The optional `--crop` center-crops and adjusts intrinsics if aspect ratios differ.
