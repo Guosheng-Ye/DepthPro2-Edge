@@ -50,6 +50,8 @@ FX=256
 "$RUN" "$MODEL" out/eval320/000000.png --fx="$FX" --bench=300 --warmup=30 --report=speed.json
 ```
 
+Use `--inverse-out=out/raw` to save raw model outputs before depth conversion or ground scaling. On both boards each file is H × W little-endian float32, starting at `000000.bin`. Use a new directory for each run. See the [public RGB-D evaluation](benchmark.md).
+
 ### Focal length and output
 
 Use `--fx` with rectified images. Scale the calibrated horizontal focal length in pixels by the width ratio when you resize. For example, 640 px at width 1280 becomes 256 px at width 512. Use the focal length at the width of the file passed to the program. The runtime handles any subsequent resize.

@@ -8,6 +8,7 @@
 #include <cctype>
 #include <cstdint>
 #include <filesystem>
+#include <fstream>
 #include <iostream>
 
 namespace fs = std::filesystem;
@@ -25,6 +26,7 @@ const char* keys =
   "{frames    |0     | frame limit, zero reads until EOF }"
   "{bench     |0     | repeat first decoded frame N times }"
   "{eval      |      | compare against matching .ref files (raw float32 inverse depth) }"
+  "{inverse-out|     | directory for raw float32 inverse depth frames (.bin) }"
   "{out       |      | save 16-bit depth in mm and a color preview here }"
 #ifdef DP2_TENSORRT
   "{layers    |      | write TensorRT layer inspector JSON }"
@@ -46,6 +48,7 @@ int main(int argc, char** argv) try {
   const auto source = args.get<std::string>("@source");
   const auto camera = args.get<std::string>("camera");
   const auto dest = args.get<std::string>("out");
+  const auto inverseDir = args.get<std::string>("inverse-out");
   const auto report = args.get<std::string>("report");
   const double fx = args.get<double>("fx"), height = args.get<double>("height");
   const int bench = args.get<int>("bench"), warmup = args.get<int>("warmup");
@@ -103,6 +106,7 @@ int main(int argc, char** argv) try {
   params.validate();
   md::ScaleTracker tracker(params);
   if (!dest.empty()) fs::create_directories(dest);
+  if (!inverseDir.empty()) fs::create_directories(inverseDir);
 
   std::vector<float> tensor, inverse;
   auto preprocess = [&] {
@@ -143,6 +147,13 @@ int main(int argc, char** argv) try {
       if (v <= 0) ++zeros;
     }
     if (eval) scores.add(fs::path(files[count]).replace_extension(".ref").string(), inverse, K(0,0)/w);
+    if (!inverseDir.empty()) {
+      const auto file = fs::path(inverseDir) / cv::format("%06d.bin", count);
+      std::ofstream raw(file, std::ios::binary);
+      raw.write(reinterpret_cast<const char*>(inverse.data()), inverse.size() * sizeof(float));
+      raw.close();
+      if (!raw) throw std::runtime_error("Cannot save inverse depth to " + file.string());
+    }
     if (!dest.empty()) {
       cv::Mat mm;
       result.depth.convertTo(mm, CV_16U, 1000);
