@@ -25,6 +25,23 @@ python common/prepare.py --upstream "$DP2_SRC" --images /path/to/rectified-evalu
 - `eval320/` 中每对 `.png`、`.ref` 对应同一帧。`.ref` 是未经任何改写的原始 PyTorch FP32 逆深度，小端 float32，连续 H×W、无文件头。校准与评测分开存放。
 - 16∶9 画面将 `--size` 改为 `288x512`，为每种尺寸分别指定输出目录并导出对应模型。脚本拒绝拉伸图像。
 
+## 公开校准样例
+
+没有自己的校准图时，可以使用 [TUM RGB-D fr3/cabinet](https://cvg.cit.tum.de/data/datasets/rgbd-dataset/download)。先按上文设置开发机环境和权重路径，跳过原来使用自有图像的两条命令。使用新的 `out/cal320` 目录，另留 [fr1/desk](../docs/benchmark.zh-CN.md) 做评测。
+
+```bash
+mkdir -p out/tum
+curl -fL https://cvg.cit.tum.de/rgbd/dataset/freiburg3/rgbd_dataset_freiburg3_cabinet.tgz \
+  -o out/tum/cabinet.tgz
+python research/tum.py out/tum/cabinet.tgz out/tum/cabinet --calibration --count 48
+python common/prepare.py --upstream "$DP2_SRC" --images out/tum/cabinet/rgb \
+  --size 320x512 --out out/cal320
+```
+
+接下来从[首页](../README.zh-CN.md)的模型导出命令开始，无需重复准备校准数据。[采样脚本](../research/tum.py)将 1,147 张 RGB 图按时间戳排序后等间隔取 48 张，裁取第 40–439 行后用区域插值缩放。数据署名见[许可说明](../NOTICE.md)。
+
+此样例已在开发机导出 BPU ONNX 和 48 份编译器校准输入，以及三份 TensorRT ONNX。板端评测沿用了此前独立校准的模型。实际使用时，建议准备与目标相机、距离和场景分布匹配的校准数据。
+
 ## 板端运行
 
 板端需要 CMake 3.18 以上、C++17、OpenCV 4 开发库、yaml-cpp 和对应硬件 SDK。无需 Python 推理环境。按后端说明编译后，在同一终端设好 `RUN` 和 `MODEL`。为复测精度，将自己生成的 `out/eval320` 放在板端相同相对路径。

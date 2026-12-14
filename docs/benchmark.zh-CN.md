@@ -24,7 +24,7 @@
 
 ## 1. 开发机准备数据
 
-按[环境说明](../common/README.md)设置上游代码和权重路径，使用 OpenCV 4.5.1 或更新版本。输出到新目录，另选其他场景做校准。
+按[环境说明](../common/README.md)设置上游代码和权重路径，使用 OpenCV 4.5.1 或更新版本。输出到新目录，可用 [fr3/cabinet](../common/README.md#公开校准样例) 单独校准。
 
 ```bash
 mkdir -p out/tum
