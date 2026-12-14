@@ -5,6 +5,8 @@ build*/
 out/
 dist/
 models/
+third_party/
+data/
 checkpoints/
 *.pt
 *.onnx

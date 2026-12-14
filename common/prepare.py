@@ -7,18 +7,18 @@ import cv2
 import numpy as np
 import torch
 
-from export_utils import load_model
+from export_utils import CHECKPOINT, UPSTREAM, load_model
 
 
 @torch.no_grad()
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--upstream", required=True, type=Path)
+    parser.add_argument("--upstream", default=UPSTREAM, type=Path, help="Apple checkout (default: %(default)s)")
     parser.add_argument("--images", required=True, type=Path)
     parser.add_argument("--size", default="320x512", help="Height x width, e.g. 320x512 or 288x512")
     parser.add_argument("--out", required=True, type=Path)
-    parser.add_argument("--reference", type=Path, metavar="CHECKPOINT",
-                        help="Use this .pt to generate evaluation pairs instead of calibration tensors")
+    parser.add_argument("--reference", type=Path, nargs="?", const=CHECKPOINT, metavar="CHECKPOINT",
+                        help=f"Generate evaluation pairs using a checkpoint (default: {CHECKPOINT})")
     args = parser.parse_args()
     try:
         h, w = map(int, args.size.lower().split("x"))

@@ -7,13 +7,15 @@ Run commands from the repository root. Both branches use the same RGB normalizat
 The tested Python setup used Python 3.12, PyTorch 2.15, ONNX 1.23.2 and timm 1.0.31. Use the [upstream checkout](https://github.com/apple-aiml-research/ml-depth-pro-2) with its demo scripts. Supply your own DP2-S checkpoint. No checkpoint is downloaded by these commands.
 
 ```bash
-export DP2_SRC=/path/to/ml-depth-pro-2
-export DP2_CKPT=/path/to/depthpro2-s-bgcc6f8bg3.pt
+git clone https://github.com/apple-aiml-research/ml-depth-pro-2.git third_party/ml-depth-pro-2
+git -C third_party/ml-depth-pro-2 checkout aa389cbb0b74341664ed663a0966c859905cd6c0
 python3 -m venv .venv
 source .venv/bin/activate
-python -m pip install -r common/requirements.txt -e "$DP2_SRC"
-export OMP_NUM_THREADS=4
+python -m pip install -r common/requirements.txt -e third_party/ml-depth-pro-2
+mkdir -p models data/calibration data/evaluation
 ```
+
+Place your DP2-S checkpoint at `models/depthpro2-s-bgcc6f8bg3.pt`. Skip cloning if you already have the upstream repo. Use `--upstream ../ml-depth-pro-2` on preparation and export commands or `--checkpoint ../weights/dp2s.pt` on the exporter to override these paths. In a fresh terminal run `source .venv/bin/activate` first.
 
 The tested upstream revision is `aa389cbb0b74341664ed663a0966c859905cd6c0`. Other versions may change model or graph node names.
 
@@ -21,14 +23,19 @@ The tested upstream revision is `aa389cbb0b74341664ed663a0966c859905cd6c0`. Othe
 
 Use rectified, 8-bit color images in JPG, PNG or BMP format. Place frames in a flat directory. Use representative near and far scenes for calibration. Reserve separate scenes for evaluation. Avoid selecting quantized layers on the final test set.
 
+Place rectified 16:10 calibration images in `data/calibration/`, or use the [public example](#public-calibration) instead.
+
 ```bash
-python common/prepare.py --upstream "$DP2_SRC" --images /path/to/calibration \
-  --size 320x512 --out out/cal320
-python common/prepare.py --upstream "$DP2_SRC" --images /path/to/held-out \
-  --size 320x512 --out out/eval320 --reference "$DP2_CKPT"
+python common/prepare.py --images data/calibration --out out/cal320
 ```
 
-Use a fresh output directory for each set. The tool preserves aspect ratio and applies area downsampling. The size argument is height × width. For 16:9 input use `288x512` and export a separate model.
+For optional evaluation, put held-out images in `data/evaluation/`. Use `--reference` with the default checkpoint or supply a custom path, e.g. `--reference ../weights/dp2s.pt`.
+
+```bash
+python common/prepare.py --images data/evaluation --out out/eval320 --reference
+```
+
+Use a fresh output directory for each set. The tool preserves aspect ratio and applies area downsampling. The size argument is height × width. For 16:9 input add `--size 288x512` and export a separate model.
 
 | Artifact | Meaning |
 |---|---|
@@ -47,8 +54,7 @@ mkdir -p out/tum
 curl -fL https://cvg.cit.tum.de/rgbd/dataset/freiburg3/rgbd_dataset_freiburg3_cabinet.tgz \
   -o out/tum/cabinet.tgz
 python research/tum.py out/tum/cabinet.tgz out/tum/cabinet --calibration --count 48
-python common/prepare.py --upstream "$DP2_SRC" --images out/tum/cabinet/rgb \
-  --size 320x512 --out out/cal320
+python common/prepare.py --images out/tum/cabinet/rgb --out out/cal320
 ```
 
 Continue with the exporter command in the [quick start](../README.md#quick-start). Skip its initial `common/prepare.py` command. The [sampler](../research/tum.py) selects 48 of 1,147 RGB images by evenly spaced indices after timestamp sorting. It crops rows 40–439 and resizes with area filtering. The dataset is credited in [NOTICE](../NOTICE.md).
@@ -57,14 +63,43 @@ This example was tested through host export of the BPU ONNX with 48 compiler cal
 
 ## Target device
 
-Requirements include C++17, CMake 3.18+, OpenCV 4 with video I/O, yaml-cpp, and the platform SDK. Copy only the matching model and your own evaluation pairs to the target. Set `RUN` and `MODEL` as shown in the branch quick start.
+Build the [branch runtime](../README.md#quick-start) with CMake 3.18+, C++17, OpenCV 4 with video I/O, yaml-cpp and the platform SDK. Use the project root as the working directory. The C++ runner loads the following model when you omit its path.
+
+| Platform | Default model |
+|---|---|
+| RDK S100P | `models/depthpro2-s_320x512_int16_nashm.hbm` |
+| Jetson | `models/dp2s_float.engine` |
+
+Run one synthetic image through the actual model. The two PNGs in `out/demo/` verify the pipeline without measuring accuracy.
 
 ```bash
-# Illustrative only. Substitute the calibrated focal length at the width of the PNG.
-FX=256
-"$RUN" "$MODEL" out/eval320/000000.png --fx="$FX" --out=out/pred
-"$RUN" "$MODEL" out/eval320 --fx="$FX" --eval --report=accuracy.json
-"$RUN" "$MODEL" out/eval320/000000.png --fx="$FX" --bench=300 --warmup=30 --report=speed.json
+./build/dp2_run --demo
+```
+
+To use a different model, put its path before the input. This example uses a selective INT8 engine on Jetson. The same syntax accepts an HBM on S100P.
+
+```bash
+./build/dp2_run models/dp2s_selective.engine image.png --fx=420 --out=out/int8
+```
+
+For evaluation, copy `out/eval320/` to the same relative path on the board. Replace 420 with the calibrated focal length at the PNG width.
+
+**Predict one frame**
+
+```bash
+./build/dp2_run out/eval320/000000.png --fx=420 --out=out/pred
+```
+
+**Compare against FP32**
+
+```bash
+./build/dp2_run out/eval320 --fx=420 --eval --report=accuracy.json
+```
+
+**Benchmark one decoded frame**
+
+```bash
+./build/dp2_run out/eval320/000000.png --fx=420 --bench=300 --warmup=30 --report=speed.json
 ```
 
 Use `--inverse-out=out/raw` to save raw model outputs before depth conversion or ground scaling. On both boards each file is H × W little-endian float32, starting at `000000.bin`. Use a new directory for each run. See the [public RGB-D evaluation](benchmark.md).
@@ -75,24 +110,43 @@ Use `--fx` with rectified images. Scale the calibrated horizontal focal length i
 
 For positive inverse depth, the optical-axis distance in meters is **Z = fx / (W × inverse_depth)**. The runtime writes a 16-bit millimeter PNG and a color preview for each frame with `--out`. A zero in the millimeter PNG marks a nonpositive inverse depth or a distance beyond 65.535 m. Numbering restarts at zero on each run.
 
-For an unrectified image or video, replace `--fx` with `--camera=path/to/camera.yaml`. Supply the original `image_size` as [width, height], the 3 × 3 intrinsic matrix `K`, distortion vector `D`, and optional rectification and projection matrices `R` and `P`. Only use `--height` with a measured camera center height in meters and a valid calibration. It enables ground-based scale correction and obstacle summaries. Ground fitting can fail or reuse an earlier scale.
+For an unrectified image or video, replace `--fx` with `--camera=cam.yaml`. Supply the original `image_size` as [width, height], the 3 × 3 intrinsic matrix `K`, distortion vector `D`, and optional rectification and projection matrices `R` and `P`. Only use `--height` with a measured camera center height in meters and a valid calibration. It enables ground-based scale correction and obstacle summaries. Ground fitting can fail or reuse an earlier scale.
 
 ### Cameras and streams
 
-Both boards run the same C++17 `dp2_run` interface. Camera, recording and streaming options are available from v0.1.1. Set `RUN` and `MODEL` from the [quick start](../README.md#quick-start).
+Follow [target device setup](#target-device) first. Run any one example below with your own camera files, URL or footage.
+
+**Camera snapshot**
 
 ```bash
-# Snapshot, local camera recording and RTSP recording
-"$RUN" "$MODEL" 0 --camera=cam.yaml --crop --frames=1 --out=out/snapshot
-"$RUN" "$MODEL" /dev/video0 --camera=cam.yaml --crop --video-out=out/camera.mp4
-"$RUN" "$MODEL" "$RTSP_URL" --camera=network.yaml --crop --frames=300 --video-out=out/network.avi
-
-# Rectified footage and a sorted image directory. Set FX for each source width.
-"$RUN" "$MODEL" input.mp4 --fx="$FX" --crop --out=out/frames --video-out=out/depth.mp4
-"$RUN" "$MODEL" frames/ --fx="$FX" --crop --video-out=out/sequence.avi --fps=15
+./build/dp2_run 0 --camera=cam.yaml --crop --frames=1 --out=out/snapshot
 ```
 
-An index such as `0`, a device node or a path under `/dev/v4l/` opens a V4L2 camera. The runner requests the calibration resolution from the device. For network input, set `RTSP_URL` to the complete URL supported by your OpenCV backend. Use the calibration of the actual frame delivered to the runner. This example illustrates the file format only.
+**Camera recording**
+
+```bash
+./build/dp2_run /dev/video0 --camera=cam.yaml --crop --video-out=out/camera.mp4
+```
+
+**Record 300 frames from RTSP**
+
+```bash
+./build/dp2_run 'rtsp://camera.example:554/live' --camera=network.yaml --crop --frames=300 --video-out=out/network.avi
+```
+
+**Rectified video to PNGs and MP4**. Replace 420 with the focal length of your input footage.
+
+```bash
+./build/dp2_run input.mp4 --fx=420 --crop --out=out/frames --video-out=out/depth.mp4
+```
+
+**Sorted image sequence to AVI**. Use the focal length of your images.
+
+```bash
+./build/dp2_run frames/ --fx=420 --crop --video-out=out/sequence.avi --fps=15
+```
+
+An index such as `0`, a device node or a path under `/dev/v4l/` opens a V4L2 camera. The runner requests the calibration resolution from the device. For network input, replace the example address with the full RTSP URL supported by your OpenCV backend. Use the calibration of the actual frame delivered to the runner. This example illustrates the file format only.
 
 ```yaml
 image_size: [1280, 720]
@@ -121,17 +175,23 @@ gst-launch-1.0 -q udpsrc port=5004 \
 On the board, try a synthetic source with an illustrative focal length, then use the camera with its own calibration.
 
 ```bash
-SOURCE='gst:videotestsrc is-live=true ! video/x-raw,format=BGR,width=512,height=320,framerate=20/1 ! appsink max-buffers=1 drop=true sync=false'
-SINK='appsrc ! videoconvert ! video/x-raw,format=I420 ! jpegenc ! rtpjpegpay ! udpsink host=127.0.0.1 port=5004 sync=false'
-"$RUN" "$MODEL" "$SOURCE" --fx=320 --frames=100 --stream-out="$SINK" --video-out=out/live.mp4
-"$RUN" "$MODEL" 0 --camera=cam.yaml --crop --stream-out="$SINK"
+./build/dp2_run 'gst:videotestsrc is-live=true ! video/x-raw,format=BGR,width=512,height=320,framerate=20/1 ! appsink max-buffers=1 drop=true sync=false' \
+  --fx=320 --frames=100 --video-out=out/live.mp4 \
+  --stream-out='appsrc ! videoconvert ! video/x-raw,format=I420 ! jpegenc ! rtpjpegpay ! udpsink host=127.0.0.1 port=5004 sync=false'
+```
+
+Or stream directly from a camera.
+
+```bash
+./build/dp2_run 0 --camera=cam.yaml --crop \
+  --stream-out='appsrc ! videoconvert ! video/x-raw,format=I420 ! jpegenc ! rtpjpegpay ! udpsink host=127.0.0.1 port=5004 sync=false'
 ```
 
 To ingest RGB footage from an RTP/JPEG camera, match the following port and caps to the sender.
 
 ```bash
-SOURCE='gst:udpsrc port=5006 caps="application/x-rtp,media=video,clock-rate=90000,encoding-name=JPEG,payload=26" ! rtpjpegdepay ! jpegdec ! videoconvert ! video/x-raw,format=BGR ! appsink drop=true max-buffers=1 sync=false'
-"$RUN" "$MODEL" "$SOURCE" --camera=network.yaml --crop --video-out=out/received.avi
+./build/dp2_run 'gst:udpsrc port=5006 caps="application/x-rtp,media=video,clock-rate=90000,encoding-name=JPEG,payload=26" ! rtpjpegdepay ! jpegdec ! videoconvert ! video/x-raw,format=BGR ! appsink drop=true max-buffers=1 sync=false' \
+  --camera=network.yaml --crop --video-out=out/received.avi
 ```
 
 ### Reading the reports

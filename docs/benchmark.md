@@ -31,8 +31,7 @@ mkdir -p out/tum
 curl -fL https://cvg.cit.tum.de/rgbd/dataset/freiburg1/rgbd_dataset_freiburg1_desk.tgz \
   -o out/tum/desk.tgz
 python research/tum.py out/tum/desk.tgz out/tum/data --count 48
-python common/prepare.py --upstream "$DP2_SRC" --images out/tum/data/rgb \
-  --reference "$DP2_CKPT" --size 320x512 --out out/tum/fp32
+python common/prepare.py --images out/tum/data/rgb --out out/tum/fp32 --reference
 ```
 
 The [sampler](../research/tum.py) pairs mutually nearest RGB and depth timestamps within 10 ms and picks 48 evenly spaced indices in time order. Median gap 7.1325 ms, maximum 9.980 ms. See `out/tum/data/pairs.json` for the original file names.
@@ -41,21 +40,29 @@ Both streams use rows 40–439 of the registered 640 × 480 images. Resize to 51
 
 ## 2. Run on the target
 
-Build the [branch runtime and models](../README.md). Copy only `out/tum/data/rgb` to the same relative path on the target. Use the matching block below with `RUN` and `MODEL` from the quick start. For an individual TensorRT engine, use just its name in the loop.
+Build the [branch runtime and models](../README.md). Copy only `out/tum/data/rgb` to the same relative path on the target. Use the commands for your board below. Each TensorRT command works independently.
 
 **RDK S100P**
 
 ```bash
-"$RUN" "$MODEL" out/tum/data/rgb --fx=420 --warmup=2 --inverse-out=out/tum/pred/bpu
+./build/dp2_run out/tum/data/rgb --fx=420 --warmup=2 --inverse-out=out/tum/pred/bpu
 ```
 
 **Orin Nano** · Build the three engines on the Jetson with `dp2_build` using the matching ONNX base names. The selective engine uses FC1 blocks 10 and 11.
 
 ```bash
-for name in float selective fc1_qdq; do
-  "$RUN" "models/dp2s_${name}.engine" out/tum/data/rgb --fx=420 --warmup=2 \
-    --inverse-out="out/tum/pred/$name"
-done
+./build/dp2_run models/dp2s_float.engine out/tum/data/rgb \
+  --fx=420 --warmup=2 --inverse-out=out/tum/pred/float
+```
+
+```bash
+./build/dp2_run models/dp2s_selective.engine out/tum/data/rgb \
+  --fx=420 --warmup=2 --inverse-out=out/tum/pred/selective
+```
+
+```bash
+./build/dp2_run models/dp2s_fc1_qdq.engine out/tum/data/rgb \
+  --fx=420 --warmup=2 --inverse-out=out/tum/pred/fc1_qdq
 ```
 
 Each folder should contain 48 files from `000000.bin` to `000047.bin`. Return those folders to `out/tum/pred/` on the host. Each file is the raw 320 × 512 little-endian float32 inverse depth. The [scorer](../research/score.py) converts positive predictions using `Z = 420 / (512 × inverse_depth)`.

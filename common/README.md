@@ -5,25 +5,33 @@
 ## 在开发机准备数据
 
 ```bash
-export DP2_SRC=/path/to/ml-depth-pro-2
-export DP2_CKPT=/path/to/depthpro2-s-bgcc6f8bg3.pt
+git clone https://github.com/apple-aiml-research/ml-depth-pro-2.git third_party/ml-depth-pro-2
+git -C third_party/ml-depth-pro-2 checkout aa389cbb0b74341664ed663a0966c859905cd6c0
 python3 -m venv .venv
 source .venv/bin/activate
-python -m pip install -r common/requirements.txt -e "$DP2_SRC"
-export OMP_NUM_THREADS=4
+python -m pip install -r common/requirements.txt -e third_party/ml-depth-pro-2
+mkdir -p models data/calibration data/evaluation
+```
 
-# 校准集与留出集使用不同的图像。每个目录内图像的宽高比要与模型相同。
-python common/prepare.py --upstream "$DP2_SRC" --images /path/to/rectified-calibration \
-  --size 320x512 --out out/cal320
-python common/prepare.py --upstream "$DP2_SRC" --images /path/to/rectified-evaluation \
-  --size 320x512 --out out/eval320 --reference "$DP2_CKPT"
+把自己的 DP2-S 权重放到 `models/depthpro2-s-bgcc6f8bg3.pt`。已有上游仓库可跳过克隆。路径不同可在准备和导出命令里加 `--upstream ../ml-depth-pro-2`，导出权重路径可用 `--checkpoint ../weights/dp2s.pt` 指定。新终端先执行 `source .venv/bin/activate`。
+
+**准备校准集**。把校正后的 16∶10 图片放入 `data/calibration/`。没有图片时跳到[公开校准样例](#公开校准样例)。两种方法任选一种。
+
+```bash
+python common/prepare.py --images data/calibration --out out/cal320
+```
+
+**可选的精度评测**。把不同场景的留出帧放入 `data/evaluation/`。`--reference` 默认使用上述权重，也可写成 `--reference ../weights/dp2s.pt`。
+
+```bash
+python common/prepare.py --images data/evaluation --out out/eval320 --reference
 ```
 
 输入为预先去畸变、已校正的 JPG、PNG 或 BMP。按文件名排序，OpenCV INTER_AREA 缩放。选择多场景、多距离的校准帧。若有不同焦距或相机，留出集应按相机和分辨率分目录。
 
 - `cal320/*.npy` 为单帧 `[1,3,320,512]` float32，RGB、ImageNet 归一化。已有符合格式的文件可直接复用。导出器按文件名顺序逐帧读取校准数据。
 - `eval320/` 中每对 `.png`、`.ref` 对应同一帧。`.ref` 是未经任何改写的原始 PyTorch FP32 逆深度，小端 float32，连续 H×W、无文件头。校准与评测分开存放。
-- 16∶9 画面将 `--size` 改为 `288x512`，为每种尺寸分别指定输出目录并导出对应模型。脚本拒绝拉伸图像。
+- 16∶9 画面增加 `--size 288x512`，为每种尺寸分别指定输出目录并导出对应模型。脚本拒绝拉伸图像。
 
 ## 公开校准样例
 
@@ -34,8 +42,7 @@ mkdir -p out/tum
 curl -fL https://cvg.cit.tum.de/rgbd/dataset/freiburg3/rgbd_dataset_freiburg3_cabinet.tgz \
   -o out/tum/cabinet.tgz
 python research/tum.py out/tum/cabinet.tgz out/tum/cabinet --calibration --count 48
-python common/prepare.py --upstream "$DP2_SRC" --images out/tum/cabinet/rgb \
-  --size 320x512 --out out/cal320
+python common/prepare.py --images out/tum/cabinet/rgb --out out/cal320
 ```
 
 接下来从[首页](../README.zh-CN.md)的模型导出命令开始，无需重复准备校准数据。[采样脚本](../research/tum.py)将 1,147 张 RGB 图按时间戳排序后等间隔取 48 张，裁取第 40–439 行后用区域插值缩放。数据署名见[许可说明](../NOTICE.md)。
@@ -44,17 +51,46 @@ python common/prepare.py --upstream "$DP2_SRC" --images out/tum/cabinet/rgb \
 
 ## 板端运行
 
-板端需要 CMake 3.18 以上、C++17、OpenCV 4 开发库、yaml-cpp 和对应硬件 SDK。无需 Python 推理环境。按后端说明编译后，在同一终端设好 `RUN` 和 `MODEL`。为复测精度，将自己生成的 `out/eval320` 放在板端相同相对路径。
+板端需要 CMake 3.18 以上、C++17、OpenCV 4 开发库、yaml-cpp 和对应硬件 SDK。请先按[快速开始](../README.zh-CN.md#快速开始)在板端编译程序，把对应模型放在项目根目录下的 `models/`。板端推理无需 Python。
+
+| 平台 | 默认模型 |
+|---|---|
+| RDK S100P | `models/depthpro2-s_320x512_int16_nashm.hbm` |
+| Jetson | `models/dp2s_float.engine` |
+
+从项目根目录运行自测。程序会生成一张测试图，使用实际模型推理，将毫米图和伪彩图写到 `out/demo/`。合成图只用来确认程序能跑通。
 
 ```bash
-# 仅用于演示。请替换成已校正图在当前宽度下的水平焦距，单位为像素。
-FX=256
-"$RUN" "$MODEL" out/eval320/000000.png --fx="$FX" --out=out/pred
-"$RUN" "$MODEL" out/eval320 --fx="$FX" --eval --report=accuracy.json
-"$RUN" "$MODEL" out/eval320/000000.png --fx="$FX" --bench=300 --warmup=30 --report=speed.json
+./build/dp2_run --demo
 ```
 
-- `--fx` 适用于已校正的输入文件。原图宽度为 W₀，缩小到 W 后焦距为 fx₀ × W / W₀。评测目录里图片已经缩小，应填缩小后的值。输入原始未校正图像或视频时，改用 `--camera=/path/to/camera.yaml`。两种参数不能同时使用。
+使用其他模型时，把文件路径放在输入源之前。以下以 Jetson 选层 INT8 为例。S100P 可同样指定其他 HBM。
+
+```bash
+./build/dp2_run models/dp2s_selective.engine image.png --fx=420 --out=out/int8
+```
+
+复测精度时，将开发机的 `out/eval320/` 复制到板端相同路径。以下 `420` 是示例值，请替换为当前图片宽度对应的已校正水平焦距。
+
+**单帧预测**
+
+```bash
+./build/dp2_run out/eval320/000000.png --fx=420 --out=out/pred
+```
+
+**评估量化偏差**
+
+```bash
+./build/dp2_run out/eval320 --fx=420 --eval --report=accuracy.json
+```
+
+**测量单帧耗时**
+
+```bash
+./build/dp2_run out/eval320/000000.png --fx=420 --bench=300 --warmup=30 --report=speed.json
+```
+
+- `--fx` 适用于已校正的输入文件。原图宽度为 W₀，缩小到 W 后焦距为 fx₀ × W / W₀。评测目录里图片已经缩小，应填缩小后的值。输入原始未校正图像或视频时，改用 `--camera=cam.yaml`。两种参数不能同时使用。
 - 标定文件顶层包含 `image_size`（宽、高）、3×3 的 `K` 和畸变系数 `D`，可带 `R` 和校正投影矩阵 `P`。只有同时指定 `--camera`、`--height`（实测光心离地高度，米）时才做地面尺度校正和障碍统计。默认不假定相机高度。
 - 正逆深度像素的深度为 `Z = fx / (W × inverse_depth)`，单位米，沿相机光轴。`--out` 保存毫米深度和伪彩色 PNG。非正逆深度或超出 65.535 m 的像素在毫米图中记为 0。每次写入从编号 000000 开始，请使用不同的输出目录。
 - `--inverse-out=out/raw` 从 `000000.bin` 开始逐帧写出模型原始逆深度。两块板都使用小端 float32，连续 H×W、无文件头。新建空目录存放每次输出。见 [TUM RGB-D 公开评测](../docs/benchmark.zh-CN.md)。
@@ -63,27 +99,44 @@ FX=256
 
 ## 相机与流媒体
 
-两个平台使用同一个 C++17 程序 `dp2_run`。先按本分支的快速开始设置 `RUN` 和 `MODEL`。相机、录像和推流参数从 v0.1.1 开始提供。
+先按[板端运行](#板端运行)编译并放好模型。以下每条命令可以单独使用。请替换设备地址、标定文件和输入路径。
 
 | 输入 | 第二个位置参数 | 用法 |
 |---|---|---|
 | Linux 相机 | `0`、`/dev/video0` 或 `/dev/v4l/by-id/…` | 通过 V4L2 打开。使用标定文件时会向设备请求标定分辨率 |
-| 网络相机 | `"$RTSP_URL"` | 将变量设为设备的完整 RTSP 地址。由 OpenCV 的视频后端解码 |
+| 网络相机 | `rtsp://camera.example:554/live` | 换成设备的完整 RTSP 地址。由 OpenCV 的视频后端解码 |
 | 自定义视频源 | `'gst:… ! appsink'` | 通过 GStreamer 提供 8 位 BGR 帧，适合厂商相机插件、硬件解码和 RTP |
 | 单图或目录 | `frame.png` 或 `frames/` | JPG、PNG、BMP。目录按文件名排序 |
 | 本地录像 | `input.mp4` | 使用 OpenCV 已安装的解码器，默认读到文件结束 |
 
+**相机抓拍**
+
 ```bash
-# 在 0 号相机上取一帧并保存两种 PNG
-"$RUN" "$MODEL" 0 --camera=cam.yaml --crop --frames=1 --out=out/snapshot
+./build/dp2_run 0 --camera=cam.yaml --crop --frames=1 --out=out/snapshot
+```
 
-# 从设备或网络相机录像
-"$RUN" "$MODEL" /dev/video0 --camera=cam.yaml --crop --video-out=out/camera.mp4
-"$RUN" "$MODEL" "$RTSP_URL" --camera=network.yaml --crop --frames=300 --video-out=out/network.avi
+**相机录像**
 
-# 已校正的视频和图片目录。FX 是各自输入宽度下的水平焦距
-"$RUN" "$MODEL" input.mp4 --fx="$FX" --crop --out=out/frames --video-out=out/depth.mp4
-"$RUN" "$MODEL" frames/ --fx="$FX" --crop --video-out=out/sequence.avi --fps=15
+```bash
+./build/dp2_run /dev/video0 --camera=cam.yaml --crop --video-out=out/camera.mp4
+```
+
+**RTSP 录制 300 帧**
+
+```bash
+./build/dp2_run 'rtsp://camera.example:554/live' --camera=network.yaml --crop --frames=300 --video-out=out/network.avi
+```
+
+**已校正视频转深度图和录像**，将 420 换成输入视频的焦距。
+
+```bash
+./build/dp2_run input.mp4 --fx=420 --crop --out=out/frames --video-out=out/depth.mp4
+```
+
+**图片目录转视频**，请使用这组图的实际焦距。
+
+```bash
+./build/dp2_run frames/ --fx=420 --crop --video-out=out/sequence.avi --fps=15
 ```
 
 未校正的输入请使用自己的标定文件，下面仅展示格式。实际帧尺寸必须与标定分辨率一致。已经校正的图像使用 `--fx`，无需重复校正。
@@ -113,18 +166,24 @@ gst-launch-1.0 -q udpsrc port=5004 \
   ! rtpjpegdepay ! jpegdec ! videoconvert ! autovideosink sync=false
 ```
 
-板端发送深度流，同时保存录像。将 `SOURCE` 换成相机编号或 RTSP 地址即可切换输入。下方合成源和示例焦距仅用于检查链路。
+以下命令从合成源实时推流，同时保存录像，示例焦距仅用于检查链路。
 
 ```bash
-SOURCE='gst:videotestsrc is-live=true ! video/x-raw,format=BGR,width=512,height=320,framerate=20/1 ! appsink max-buffers=1 drop=true sync=false'
-SINK='appsrc ! videoconvert ! video/x-raw,format=I420 ! jpegenc ! rtpjpegpay ! udpsink host=127.0.0.1 port=5004 sync=false'
-"$RUN" "$MODEL" "$SOURCE" --fx=320 --frames=100 --stream-out="$SINK" --video-out=out/live.mp4
-"$RUN" "$MODEL" 0 --camera=cam.yaml --crop --stream-out="$SINK"
+./build/dp2_run 'gst:videotestsrc is-live=true ! video/x-raw,format=BGR,width=512,height=320,framerate=20/1 ! appsink max-buffers=1 drop=true sync=false' \
+  --fx=320 --frames=100 --video-out=out/live.mp4 \
+  --stream-out='appsrc ! videoconvert ! video/x-raw,format=I420 ! jpegenc ! rtpjpegpay ! udpsink host=127.0.0.1 port=5004 sync=false'
+```
+
+或者直接从相机推送。
+
+```bash
+./build/dp2_run 0 --camera=cam.yaml --crop \
+  --stream-out='appsrc ! videoconvert ! video/x-raw,format=I420 ! jpegenc ! rtpjpegpay ! udpsink host=127.0.0.1 port=5004 sync=false'
 ```
 
 若上游相机发送 RTP/JPEG **原始彩色画面**，用下面的管线接收后再估深。按实际格式调整端口和 caps。
 
 ```bash
-SOURCE='gst:udpsrc port=5006 caps="application/x-rtp,media=video,clock-rate=90000,encoding-name=JPEG,payload=26" ! rtpjpegdepay ! jpegdec ! videoconvert ! video/x-raw,format=BGR ! appsink drop=true max-buffers=1 sync=false'
-"$RUN" "$MODEL" "$SOURCE" --camera=network.yaml --crop --video-out=out/received.avi
+./build/dp2_run 'gst:udpsrc port=5006 caps="application/x-rtp,media=video,clock-rate=90000,encoding-name=JPEG,payload=26" ! rtpjpegdepay ! jpegdec ! videoconvert ! video/x-raw,format=BGR ! appsink drop=true max-buffers=1 sync=false' \
+  --camera=network.yaml --crop --video-out=out/received.avi
 ```

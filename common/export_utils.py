@@ -8,6 +8,9 @@ import numpy as np
 import onnx
 import torch
 
+UPSTREAM = Path("third_party/ml-depth-pro-2")
+CHECKPOINT = Path("models/depthpro2-s-bgcc6f8bg3.pt")
+
 
 def load_model(upstream, checkpoint):
     sys.path[:0] = [str(upstream / "src"), str(upstream)]
@@ -19,10 +22,14 @@ def load_model(upstream, checkpoint):
     return model.eval(), transform
 
 
+def add_model_paths(parser):
+    parser.add_argument("--upstream", type=Path, default=UPSTREAM, help="Apple checkout (default: %(default)s)")
+    parser.add_argument("--checkpoint", type=Path, default=CHECKPOINT, help="DP2-S weights (default: %(default)s)")
+
+
 def export_parser(description):
     parser = argparse.ArgumentParser(description=description)
-    parser.add_argument("--upstream", type=Path, required=True, help="Apple ml-depth-pro-2 checkout")
-    parser.add_argument("--checkpoint", type=Path, required=True, help="Local DP2-S .pt file")
+    add_model_paths(parser)
     parser.add_argument("--calib", type=Path, required=True, help="Directory of normalized NCHW .npy frames")
     parser.add_argument("--out", type=Path, required=True)
     return parser
