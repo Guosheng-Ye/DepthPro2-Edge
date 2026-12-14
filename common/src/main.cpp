@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cctype>
+#include <csignal>
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
@@ -15,12 +16,16 @@ namespace fs = std::filesystem;
 namespace md = mono_depth;
 using Clock = std::chrono::steady_clock;
 
+volatile std::sig_atomic_t stopping = 0;
+void stopCapture(int) { stopping = 1; }
+
 const char* keys =
   "{help h    |      | show usage }"
   "{@engine   |      | compiled depth model }"
-  "{@source   |      | image, image directory, video or RTSP URL }"
+  "{@source   |      | image, directory, video, camera index, /dev/videoN, RTSP URL or gst: pipeline ending in appsink }"
   "{fx        |0     | rectified image focal length in pixels at source width }"
   "{camera    |      | camera calibration YAML or JSON for unrectified input }"
+  "{crop      |      | center crop to model aspect ratio before resizing }"
   "{height    |0     | optional camera height in meters for ground scale correction with --camera }"
   "{warmup    |10    | warmup count }"
   "{frames    |0     | frame limit, zero reads until EOF }"
@@ -28,15 +33,47 @@ const char* keys =
   "{eval      |      | compare against matching .ref files (raw float32 inverse depth) }"
   "{inverse-out|     | directory for raw float32 inverse depth frames (.bin) }"
   "{out       |      | save 16-bit depth in mm and a color preview here }"
+  "{video-out |      | record color depth to .mp4 (mp4v) or .avi (MJPG) }"
+  "{stream-out|      | send color depth through a GStreamer pipeline starting with appsrc }"
+  "{fps       |0     | output frame rate, default source rate or 30 }"
 #ifdef DP2_TENSORRT
   "{layers    |      | write TensorRT layer inspector JSON }"
 #endif
   "{report    |      | write measurement JSON }";
 
-bool imageFile(fs::path path) {
+std::string extension(const fs::path& path) {
   std::string ext = path.extension().string();
   std::transform(ext.begin(), ext.end(), ext.begin(), [](unsigned char c){ return std::tolower(c); });
+  return ext;
+}
+
+bool imageFile(const fs::path& path) {
+  const auto ext = extension(path);
   return ext == ".png" || ext == ".jpg" || ext == ".jpeg" || ext == ".bmp";
+}
+
+bool isDevice(const std::string& source) {
+  return source.rfind("/dev/video", 0) == 0 || source.rfind("/dev/v4l/", 0) == 0 ||
+         (!source.empty() && source.find_first_not_of("0123456789") == std::string::npos);
+}
+
+void openDevice(cv::VideoCapture& cap, const std::string& source, cv::Size size) {
+  const auto path = source.front() == '/' ? source : "/dev/video" + source;
+  if (!cap.open(path, cv::CAP_V4L2)) throw std::runtime_error("Cannot open V4L2 camera " + path);
+  if (!size.empty()) {
+    cap.set(cv::CAP_PROP_FRAME_WIDTH, size.width);
+    cap.set(cv::CAP_PROP_FRAME_HEIGHT, size.height);
+  }
+}
+
+void openVideo(cv::VideoWriter& video, const fs::path& path, double fps, cv::Size size) {
+  const auto ext = extension(path);
+  if (ext != ".mp4" && ext != ".avi") throw std::invalid_argument("--video-out requires .mp4 or .avi");
+  if (path.has_parent_path()) fs::create_directories(path.parent_path());
+  const auto codec = ext == ".mp4" ? cv::VideoWriter::fourcc('m','p','4','v')
+                                   : cv::VideoWriter::fourcc('M','J','P','G');
+  if (!video.open(path.string(), codec, fps, size))
+    throw std::runtime_error("Cannot record video. Check the output path and OpenCV encoder for " + ext);
 }
 
 int main(int argc, char** argv) try {
@@ -48,6 +85,9 @@ int main(int argc, char** argv) try {
   const auto source = args.get<std::string>("@source");
   const auto camera = args.get<std::string>("camera");
   const auto dest = args.get<std::string>("out");
+  const auto videoPath = args.get<std::string>("video-out");
+  const auto streamOut = args.get<std::string>("stream-out");
+  double fps = args.get<double>("fps");
   const auto inverseDir = args.get<std::string>("inverse-out");
   const auto report = args.get<std::string>("report");
   const double fx = args.get<double>("fx"), height = args.get<double>("height");
@@ -55,6 +95,7 @@ int main(int argc, char** argv) try {
   const int limit = bench > 0 ? bench : args.get<int>("frames");
   const bool eval = args.has("eval");
   if (!args.check()) { args.printErrors(); return 2; }
+  if (!std::isfinite(fps) || fps < 0) throw std::invalid_argument("Expected a nonnegative --fps");
   if (!std::isfinite(fx) || (camera.empty() ? fx <= 0 : fx != 0))
     throw std::invalid_argument("Specify either --camera=calib.yaml or --fx=PIXELS");
   if (height < 0 || !std::isfinite(height) || (height > 0 && camera.empty()))
@@ -63,20 +104,37 @@ int main(int argc, char** argv) try {
     throw std::invalid_argument("Use nonnegative counts and run --eval separately from --bench");
   cv::setNumThreads(2);
 
+  md::CameraModel cam;
+  if (!camera.empty()) cam = md::CameraModel::fromYaml(YAML::LoadFile(camera));
   std::vector<fs::path> files;
   cv::VideoCapture cap;
-  const bool stream = source.find("://") != std::string::npos;
-  if (!stream && fs::is_directory(source)) {
+  const bool gst = source.rfind("gst:", 0) == 0;
+  const bool live = gst || isDevice(source) || source.find("://") != std::string::npos;
+  if (!live && fs::is_directory(source)) {
     for (auto& f : fs::directory_iterator(source))
       if (f.is_regular_file() && imageFile(f.path())) files.push_back(f.path());
     std::sort(files.begin(), files.end());
-  } else if (!stream && imageFile(source)) {
+  } else if (!live && imageFile(source)) {
     files.emplace_back(source);
   } else {
-    if (eval || !cap.open(source)) throw std::runtime_error("Cannot open video or unsupported --eval source");
+    if (eval) throw std::invalid_argument("--eval requires images paired with .ref files");
+    if (isDevice(source)) {
+      openDevice(cap, source, cam.image_size);
+    } else if (gst) {
+      if (!cap.open(source.substr(4), cv::CAP_GSTREAMER))
+        throw std::runtime_error("Cannot open GStreamer input. Check plugins and end the BGR pipeline with appsink");
+    } else {
+      if (!live && !videoPath.empty() && fs::exists(videoPath) && fs::equivalent(source, videoPath))
+        throw std::invalid_argument("Input video and --video-out must be different files");
+      if (!cap.open(source)) throw std::runtime_error("Cannot open video or network stream");
+    }
   }
   auto read = [&](size_t i, cv::Mat& bgr) {
-    if (cap.isOpened()) return cap.read(bgr);
+    if (cap.isOpened()) {
+      if (cap.read(bgr)) return true;
+      if (live && !gst && !stopping) throw std::runtime_error("Camera or network stream stopped delivering frames");
+      return false;
+    }
     if (i >= files.size()) return false;
     bgr = cv::imread(files[i].string(), cv::IMREAD_COLOR);
     if (bgr.empty()) throw std::runtime_error("Cannot decode " + files[i].string());
@@ -89,14 +147,11 @@ int main(int argc, char** argv) try {
   if (args.has("layers")) engine.inspect(args.get<std::string>("layers"));
 #endif
   const int w = engine.width(), h = engine.height();
-  md::CameraModel cam;
-  if (!camera.empty()) {
-    cam = md::CameraModel::fromYaml(YAML::LoadFile(camera));
-  } else {
+  if (camera.empty()) {
     cam.image_size = bgr.size();
     cam.P = cam.K = cv::Matx33d(fx, 0, bgr.cols * .5, 0, fx, bgr.rows * .5, 0, 0, 1);
   }
-  md::Preprocessor pre(cam, {w,h});
+  md::Preprocessor pre(cam, {w,h}, args.has("crop"));
   const auto& K = pre.inputK();
   md::Params params;
   params.input_width = w;
@@ -110,18 +165,26 @@ int main(int argc, char** argv) try {
 
   std::vector<float> tensor, inverse;
   auto preprocess = [&] {
+    if (bgr.type() != CV_8UC3) throw std::runtime_error("Expected an 8-bit BGR frame");
     if (!camera.empty()) {
       pre.toTensor(pre.rectify(bgr), tensor);
     } else {
       if (bgr.size() != cam.image_size) throw std::runtime_error("Input image size changed");
-      cv::Mat small;
-      if (bgr.size() == cv::Size(w,h)) small = bgr;
-      else cv::resize(bgr, small, {w,h}, 0, 0, cv::INTER_AREA);
-      pre.toTensor(small, tensor);
+      pre.toTensor(pre.resizeRectified(bgr), tensor);
     }
   };
   preprocess();
   for (int i = 0; i < warmup; ++i) engine.infer(tensor, inverse);
+  cv::VideoWriter video, stream;
+  if (!videoPath.empty() || !streamOut.empty()) {
+    if (!fps && cap.isOpened()) fps = cap.get(cv::CAP_PROP_FPS);
+    if (!std::isfinite(fps) || fps <= 0) fps = 30;
+    if (!streamOut.empty() && !stream.open(streamOut, cv::CAP_GSTREAMER, 0, fps, {w,h}))
+      throw std::runtime_error("Cannot open --stream-out. Check the GStreamer appsrc pipeline and plugins");
+    if (!videoPath.empty()) openVideo(video, videoPath, fps, {w,h});
+  }
+  std::signal(SIGINT, stopCapture);
+  std::signal(SIGTERM, stopCapture);
   Timing inference, pipeline;
   Evaluation scores;
   int count = 0;
@@ -154,13 +217,17 @@ int main(int argc, char** argv) try {
       raw.close();
       if (!raw) throw std::runtime_error("Cannot save inverse depth to " + file.string());
     }
+    cv::Mat color;
+    if (!dest.empty() || video.isOpened() || stream.isOpened()) color = md::colorizeDepth(result.depth);
+    if (video.isOpened()) video.write(color);
+    if (stream.isOpened()) stream.write(color);
     if (!dest.empty()) {
       cv::Mat mm;
       result.depth.convertTo(mm, CV_16U, 1000);
       mm.setTo(0, result.depth > 65.535);
       auto stem = (fs::path(dest)/cv::format("%06d",count)).string();
       if (!cv::imwrite(stem + "_mm.png",mm) ||
-          !cv::imwrite(stem + "_color.png",md::colorizeDepth(result.depth)))
+          !cv::imwrite(stem + "_color.png",color))
         throw std::runtime_error("Cannot write depth images");
     }
     if (!bench && !eval) {
@@ -172,7 +239,9 @@ int main(int argc, char** argv) try {
       std::cout << " center_m=" << (inverse[(h/2)*w + w/2] > 0 ? result.depth.at<float>(h/2,w/2) : 0.f) << '\n';
     }
     ++count;
-  } while ((!limit || count < limit) && (bench || read(count,bgr)));
+  } while (!stopping && (!limit || count < limit) && (bench || read(count,bgr)));
+  video.release();
+  stream.release();
   double elapsed = std::chrono::duration<double>(Clock::now() - start).count();
   cv::FileStorage json("report.json",cv::FileStorage::WRITE | cv::FileStorage::MEMORY | cv::FileStorage::FORMAT_JSON);
   json << "width" << w << "height" << h << "fx" << K(0,0) << "frames" << count

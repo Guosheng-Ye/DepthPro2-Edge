@@ -60,3 +60,71 @@ FX=256
 - `--inverse-out=out/raw` 从 `000000.bin` 开始逐帧写出模型原始逆深度。两块板都使用小端 float32，连续 H×W、无文件头。新建空目录存放每次输出。见 [TUM RGB-D 公开评测](../docs/benchmark.zh-CN.md)。
 - `--eval` 依据参考深度分为 0.3–2、2–6、6–20 m。每帧每段至少 100 个参考像素，先算像素绝对相对误差的中位数和 P90，再分别取跨帧中位数。报告中的 `median_rel` 和 `p90_rel` 乘 100 得到百分数。`nonpositive_in_range` 统计有效参考段内的非正预测数。分段帧数为 0 表示该段没有可报告样本。此处衡量转换偏差，物理测距还需要独立真值。
 - `--bench` 重复一张已解码图片，`pipeline` 包含前处理、推理和深度换算。BPU 的 `bpu` 字段是同步调用墙钟时间，含拷贝和缓存操作。TensorRT 的 `gpu` 字段用 CUDA Event 测量推理执行时间。跨平台比较应使用相同的输入、工作负载和计时区间。
+
+## 相机与流媒体
+
+两个平台使用同一个 C++17 程序 `dp2_run`。先按本分支的快速开始设置 `RUN` 和 `MODEL`。以下参数适用于开发分支，v0.1.0 的源码包早于本次更新。
+
+| 输入 | 第二个位置参数 | 用法 |
+|---|---|---|
+| Linux 相机 | `0`、`/dev/video0` 或 `/dev/v4l/by-id/…` | 通过 V4L2 打开。使用标定文件时会向设备请求标定分辨率 |
+| 网络相机 | `"$RTSP_URL"` | 将变量设为设备的完整 RTSP 地址。由 OpenCV 的视频后端解码 |
+| 自定义视频源 | `'gst:… ! appsink'` | 通过 GStreamer 提供 8 位 BGR 帧，适合厂商相机插件、硬件解码和 RTP |
+| 单图或目录 | `frame.png` 或 `frames/` | JPG、PNG、BMP。目录按文件名排序 |
+| 本地录像 | `input.mp4` | 使用 OpenCV 已安装的解码器，默认读到文件结束 |
+
+```bash
+# 在 0 号相机上取一帧并保存两种 PNG
+"$RUN" "$MODEL" 0 --camera=cam.yaml --crop --frames=1 --out=out/snapshot
+
+# 从设备或网络相机录像
+"$RUN" "$MODEL" /dev/video0 --camera=cam.yaml --crop --video-out=out/camera.mp4
+"$RUN" "$MODEL" "$RTSP_URL" --camera=network.yaml --crop --frames=300 --video-out=out/network.avi
+
+# 已校正的视频和图片目录。FX 是各自输入宽度下的水平焦距
+"$RUN" "$MODEL" input.mp4 --fx="$FX" --crop --out=out/frames --video-out=out/depth.mp4
+"$RUN" "$MODEL" frames/ --fx="$FX" --crop --video-out=out/sequence.avi --fps=15
+```
+
+未校正的输入请使用自己的标定文件，下面仅展示格式。实际帧尺寸必须与标定分辨率一致。已经校正的图像使用 `--fx`，无需重复校正。
+
+```yaml
+image_size: [1280, 720]
+K: [[720, 0, 640], [0, 720, 360], [0, 0, 1]]
+D: [0, 0, 0, 0, 0]
+```
+
+默认保留完整视野，要求输入和模型宽高比一致。可选 `--crop` 在校正后居中裁剪，再按模型尺寸缩放，同时更新焦距和主点。例如 1280×720 送入 512×320 时，左右各裁 64 像素，原焦距 720 px 换算为 320 px。需要完整的 16∶9 视野时请导出 512×288 模型。
+
+### 输出选择
+
+- `--out=目录` 保存可测量的 16 位毫米 PNG 和伪彩 PNG。连续写图会增加磁盘占用，抓拍可加 `--frames=1`。
+- `--video-out=文件` 录制伪彩深度视频。MP4 使用 mp4v，AVI 使用 MJPG。具体可用性取决于 OpenCV 编码器。按 Ctrl+C 结束采集，程序在读取返回后封装视频。
+- `--stream-out='appsrc ! …'` 推送伪彩深度画面。可以和写图、录像同时使用。输出均为模型尺寸。需要逐像素距离时读取毫米图，压缩视频用于观看。
+- `--fps` 设置录像和推流的标称帧率，默认采用输入报告的帧率，未知时为 30。采集速度和推理吞吐由设备决定。每个处理完成的帧写一次，低吞吐时录像时长可能短于实际采集时间。
+
+### GStreamer 取流与推流
+
+需要启用了 GStreamer 的 OpenCV 和管线所用插件。先在带显示器的接收端运行下列命令。示例使用 RTP/JPEG，同机验证时使用回环地址，跨机时将发送端的 `host` 改为接收端地址。
+
+```bash
+gst-launch-1.0 -q udpsrc port=5004 \
+  caps="application/x-rtp,media=video,clock-rate=90000,encoding-name=JPEG,payload=26" \
+  ! rtpjpegdepay ! jpegdec ! videoconvert ! autovideosink sync=false
+```
+
+板端发送深度流，同时保存录像。将 `SOURCE` 换成相机编号或 RTSP 地址即可切换输入。下方合成源和示例焦距仅用于检查链路。
+
+```bash
+SOURCE='gst:videotestsrc is-live=true ! video/x-raw,format=BGR,width=512,height=320,framerate=20/1 ! appsink max-buffers=1 drop=true sync=false'
+SINK='appsrc ! videoconvert ! video/x-raw,format=I420 ! jpegenc ! rtpjpegpay ! udpsink host=127.0.0.1 port=5004 sync=false'
+"$RUN" "$MODEL" "$SOURCE" --fx=320 --frames=100 --stream-out="$SINK" --video-out=out/live.mp4
+"$RUN" "$MODEL" 0 --camera=cam.yaml --crop --stream-out="$SINK"
+```
+
+若上游相机发送 RTP/JPEG **原始彩色画面**，用下面的管线接收后再估深。按实际格式调整端口和 caps。
+
+```bash
+SOURCE='gst:udpsrc port=5006 caps="application/x-rtp,media=video,clock-rate=90000,encoding-name=JPEG,payload=26" ! rtpjpegdepay ! jpegdec ! videoconvert ! video/x-raw,format=BGR ! appsink drop=true max-buffers=1 sync=false'
+"$RUN" "$MODEL" "$SOURCE" --camera=network.yaml --crop --video-out=out/received.avi
+```
