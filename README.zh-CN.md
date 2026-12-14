@@ -38,6 +38,8 @@
 
 ## 快速开始
 
+没有自有校准图时，先按[公开校准样例](common/README.md#公开校准样例)生成 `out/cal320`，再从下方的模型导出命令开始。
+
 按[公共说明](common/README.md)准备开发机环境、上游源码和本地 DP2-S 权重，设置 `DP2_SRC` 和 `DP2_CKPT`。使用已校正的 16∶10 图像。
 
 ```bash
@@ -77,6 +79,6 @@ bash tensorrt/smoke.sh build-trt models
 
 ![INT8 选层分析](docs/figures/sensitivity.png)
 
-在 8 帧 ONNX Runtime CPU 实验中，单独取消第 2 块 FC1 量化后，相对 FP32 的中位偏差由 **1.110% 降至 0.485%**。取消第 11 块的影响很小。[查看选层方法及其与 Jetson 实测的区别](docs/quantization.zh-CN.md)。
+使用公开校准集，在 8 帧 ONNX Runtime CPU 实验中，量化全部 12 块和只量化第 10、11 块的中位偏差分别为 **0.844%** 和 **0.089%**。两套校准数据上，单独量化时偏差最小的都是第 10、11 块。[查看选层方法及其与 Jetson 实测的区别](docs/quantization.zh-CN.md)。
 
 本仓库自有代码采用 [Apache-2.0](LICENSE)。本项目基于 [Apple Depth Pro 2](https://github.com/apple-aiml-research/ml-depth-pro-2)。上游模型及衍生物仅限非商业研究。[许可说明](NOTICE.md) · [贡献指南](CONTRIBUTING.md)

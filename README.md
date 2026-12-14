@@ -38,6 +38,8 @@ The error columns compare 48 held-out frames against PyTorch FP32 at the same re
 
 ## Quick start
 
+**No calibration images?** Use the [public calibration example](docs/guide.md#public-calibration) to create `out/cal320`, then go straight to the export command below.
+
 ### 1. Export on the host
 
 Prepare the [upstream checkout and local DP2-S checkpoint](docs/guide.md#development-machine). Use a directory of rectified 16:10 images.
@@ -98,7 +100,7 @@ The [exporter](tensorrt/export_fc1.py) scales the residual stream and folds per-
 
 ![INT8 sensitivity](docs/figures/sensitivity.png)
 
-In an eight-frame ONNX Runtime CPU study, bypassing FC1 quantization in block 2 reduced median deviation from **1.110% to 0.485%**. Bypassing block 11 barely changed it. [How the study differs from the Jetson measurements](docs/quantization.md).
+With public calibration data, the eight-frame ONNX Runtime CPU study measured **0.844%** median deviation for all 12 FC1s and **0.089%** for blocks 10 and 11 together. Both calibration sets ranked these two blocks lowest for individual error. [How the study differs from the Jetson measurements](docs/quantization.md).
 
 [Run local tests](docs/guide.md#local-tests) · [Contributing](CONTRIBUTING.md) · [Third-party terms](NOTICE.md)
 

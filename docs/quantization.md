@@ -8,18 +8,20 @@
 
 ## Read the two sweeps
 
-The [study](../tensorrt/sensitivity.py) uses ONNX Runtime 1.22.0 CPU with identical calibrated scales for every graph. It takes frames 0, 6, …, 42 from the [public sequence](benchmark.md). The last two blocks are teal. Each panel uses its own vertical scale. Lower means closer to PyTorch FP32.
+The [study](../tensorrt/sensitivity.py) uses ONNX Runtime 1.22.0 CPU with the same scales from [48 public fr3/cabinet images](guide.md#public-calibration) for every graph. It takes frames 0, 6, …, 42 from the [public sequence](benchmark.md). The last two blocks are teal. Each panel uses its own vertical scale. Lower means closer to PyTorch FP32.
 
 | FC1 block | Only this FC1 quantized | All except this FC1 quantized |
 |---|---:|---:|
-| 2 | 0.173% | 0.485% |
-| 3 | 0.562% | 0.500% |
-| 10 | 0.068% | 1.082% |
-| 11 | 0.035% | 1.101% |
+| 3 | 0.320% | 0.962% |
+| 6 | 0.371% | 0.627% |
+| 10 | 0.074% | 0.864% |
+| 11 | 0.047% | 0.873% |
 
-The dashed lines show the selected pair (**0.081%**) and all twelve (**1.110%**). Quantizing block 3 alone changed depth the most, but restoring block 2 from the all-INT8 FC1 set helped most. Errors interact across layers. The bars show complete model errors and cannot be added. These runs do not exhaust all layer combinations.
+The dashed lines show the selected pair (**0.089%**) and all twelve (**0.844%**). Quantizing block 6 alone changed depth the most. Restoring its FC1 also produced the biggest improvement from the 12-block baseline. Restoring block 3 increased the error. Errors interact across layers. The bars show complete model errors and cannot be added. These runs do not exhaust all layer combinations.
 
-For each frame, compare inverse depths with `|ref / max(pred, 1e-9) − 1|` on positive FP32 references. The focal factor cancels in the depth ratio. Use the median over pixels and then the median of eight frames. This diagnostic includes all positive reference depths. The separate [48-frame TensorRT test](benchmark.md) uses a 0.3–5 m reference interval and actual Jetson engines. The selected pair measured **0.206%** versus **0.731%** for all twelve.
+With the [original 71 private calibration images](results/sensitivity_71.json), the same CPU study measured **0.081%** for blocks 10 and 11 and **1.110%** for all twelve. Blocks 10 and 11 still ranked lowest individually. The largest improvement from restoring a layer shifted to block 2. Layer choices should be rechecked when calibration changes.
+
+For each frame, compare inverse depths with `|ref / max(pred, 1e-9) − 1|` on positive FP32 references. The focal factor cancels in the depth ratio. Use the median over pixels and then the median of eight frames. This diagnostic includes all positive reference depths. The separate [48-frame TensorRT test](benchmark.md) uses a 0.3–5 m reference interval and actual Jetson engines built with the original calibration. The selected pair measured **0.206%** versus **0.731%** for all twelve.
 
 ## How the graph changes
 
@@ -29,7 +31,7 @@ For each frame, compare inverse depths with `|ref / max(pred, 1e-9) − 1|` on p
 
 ## Reproduce
 
-Use the full 12-block graph from the [quick start](../README.md#quick-start) and [prepare the paired PNG and FP32 files](benchmark.md). To redraw the plot alone use `docs/results/sensitivity.json` as input.
+Use [public calibration](guide.md#public-calibration) and the full 12-block graph from the [quick start](../README.md#quick-start) and [prepare the paired PNG and FP32 files](benchmark.md). To redraw the plot alone use `docs/results/sensitivity.json` as input.
 
 ```bash
 python -m pip install onnxruntime==1.22.0 'matplotlib>=3.6'
