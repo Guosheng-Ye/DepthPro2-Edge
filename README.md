@@ -3,7 +3,7 @@
 <p align="center">
   <b>English</b> · <a href="README.zh-CN.md">简体中文</a> &nbsp; | &nbsp;
   <a href="#quick-start">Quick start</a> · <a href="#results">Results</a> ·
-  <a href="#three-stream-replay">Three streams</a> · <a href="NOTICE.md">Licensing</a>
+  <a href="#three-stream-replay">Three streams</a> · <a href="docs/benchmark.md">RGB-D</a> · <a href="LICENSE">Apache-2.0</a>
 </p>
 
 # Depth Pro 2-S on Jetson Orin Nano
@@ -12,7 +12,19 @@ Build a TensorRT engine for monocular metric depth, run images and video from C+
 
 **Branch** `dev/tensorrt` · For RDK S100P, use `git switch dev/bpu` in a full clone.
 
+## Public RGB-D comparison
+
+![RGB, registered Kinect depth, PyTorch FP32 and three board outputs](docs/figures/desk.png)
+
+[**48 frames · results and reproduction**](docs/benchmark.md) · [INT8 sensitivity](docs/quantization.md)
+
+[TUM RGB-D](https://cvg.cit.tum.de/data/datasets/rgbd-dataset) fr1/desk, Sturm et al. · [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) · Cropped, resized and colorized with a shared scale. Gray marks missing Kinect depth.
+
+On the public sequence the Jetson measured **0.1401 AbsRel** for FP16 and **0.1404** for two-layer INT8 against the sensor. Their median deviations from FP32 were **0.098%** and **0.206%**.
+
 ## Results
+
+The following timing and distance bands come from separate tests with private inputs.
 
 | 320 × 512 engine | Size | Single stream | 0.3–2 m | 2–6 m | 6–20 m |
 |---|---:|---:|---:|---:|---:|
@@ -22,7 +34,7 @@ Build a TensorRT engine for monocular metric depth, run images and video from C+
 
 Jetson Orin Nano 8 GB, JetPack 6.2.1, TensorRT 10.3, CUDA 12.6, MAXN_SUPER. Single-stream throughput is the median of three alternating 300-frame trials after 30 warmups using one decoded, rectified image. Other vision workloads were active.
 
-The error columns compare 48 held-out frames against PyTorch FP32 at the same resolution. Quantizing only two FC1 layers reduced the 2–6 m deviation from 10.66% to 1.43%. There was no consistent speedup over FP16. These [conversion errors](docs/guide.md#reading-the-reports) quantify agreement with FP32. Physical distance accuracy requires independent ground truth.
+The error columns compare 48 held-out frames against PyTorch FP32 at the same resolution. Quantizing only two FC1 layers reduced the 2–6 m deviation from 10.66% to 1.43%. There was no consistent speedup over FP16. These [conversion errors](docs/guide.md#reading-the-reports) quantify agreement with FP32. For sensor measurements see the [public sequence](docs/benchmark.md).
 
 ## Quick start
 
@@ -84,6 +96,12 @@ The test requires GStreamer with videotestsrc, pngenc, x264enc, mp4mux and Jetso
 
 The [exporter](tensorrt/export_fc1.py) scales the residual stream and folds per-channel factors into LayerNorm and FC1 before quantization. Activations use per-tensor scales and weights use per-output-channel scales. The [builder](tensorrt/src/build.cpp) requests FP32 for the first block's attention scores and softmax to address overflow. Fused attention may obscure internal precision in the engine inspector.
 
-[Run local tests](docs/guide.md#local-tests) · [Contributing](CONTRIBUTING.md) · [Attribution and license status](NOTICE.md)
+![INT8 sensitivity](docs/figures/sensitivity.png)
+
+In an eight-frame ONNX Runtime CPU study, bypassing FC1 quantization in block 2 reduced median deviation from **1.110% to 0.485%**. Bypassing block 11 barely changed it. [How the study differs from the Jetson measurements](docs/quantization.md).
+
+[Run local tests](docs/guide.md#local-tests) · [Contributing](CONTRIBUTING.md) · [Third-party terms](NOTICE.md)
 
 Independent research implementation based on [Apple Depth Pro 2](https://github.com/apple-aiml-research/ml-depth-pro-2). The upstream model and its derivatives are limited to non-commercial research. Weights and SDKs are excluded.
+
+Original code is licensed under [Apache-2.0](LICENSE). [Model and dataset terms](NOTICE.md) apply separately.

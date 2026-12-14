@@ -3,7 +3,7 @@
 <p align="center">
   <a href="README.md">English</a> · <b>简体中文</b> &nbsp; | &nbsp;
   <a href="tensorrt/README.md">完整部署</a> · <a href="common/README.md">数据与评测</a> ·
-  <a href="NOTICE.md">许可说明</a>
+  <a href="docs/benchmark.zh-CN.md">公开评测</a> · <a href="LICENSE">Apache-2.0</a>
 </p>
 
 # 在 Jetson Orin Nano 上运行 Depth Pro 2-S
@@ -12,7 +12,19 @@
 
 当前分支为 `dev/tensorrt`。使用 RDK S100P 时，在完整克隆中执行 `git switch dev/bpu`。
 
-## 实测数据
+## 公开样本对比
+
+![同一帧 RGB、Kinect 配准深度、原始 FP32 与三种板端输出](docs/figures/desk.png)
+
+[**48 帧评测结果与复现步骤**](docs/benchmark.zh-CN.md) · [INT8 选层分析](docs/quantization.zh-CN.md)
+
+样本来自 Sturm 等人的 [TUM RGB-D](https://cvg.cit.tum.de/data/datasets/rgbd-dataset) fr1/desk，遵循 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)。图像经裁剪和缩放，深度图使用相同色标，灰色表示 Kinect 缺测。
+
+以传感器为参考，Jetson FP16 和两层 INT8 的平均绝对相对误差（AbsRel）分别为 **0.1401** 和 **0.1404**。两者相对 FP32 的中位偏差为 **0.098%** 和 **0.206%**。
+
+## 性能与分段偏差
+
+以下性能和分段误差来自另一次使用非公开数据的测试。
 
 | 320 × 512 引擎 | 大小 | 单路吞吐 | 0.3–2 m | 2–6 m | 6–20 m |
 |---|---:|---:|---:|---:|---:|
@@ -22,7 +34,7 @@
 
 实测平台为 Orin Nano 8GB、JetPack 6.2.1、TensorRT 10.3、CUDA 12.6，使用 MAXN_SUPER。单路吞吐取三轮交替测试的中位数，每轮预热 30 帧、计时 300 帧，重复使用一张解码校正好的图。测试期间有其他视觉任务运行。
 
-在选层后新增的 48 帧上，缩小 INT8 范围使 2–6 m 段误差由 10.66% 降至 1.43%，相对 FP16 没有稳定加速。百分比衡量同分辨率下相对 PyTorch FP32 的转换偏差，实测距离精度需要独立真值。
+在选层后新增的 48 帧上，缩小 INT8 范围使 2–6 m 段误差由 10.66% 降至 1.43%，相对 FP16 没有稳定加速。百分比衡量同分辨率下相对 PyTorch FP32 的转换偏差。
 
 ## 快速开始
 
@@ -61,4 +73,10 @@ bash tensorrt/smoke.sh build-trt models
 
 [三路程序](tensorrt/src/three.cpp)使用独立硬件解码器、执行上下文和 CUDA 流。[CUDA 前处理](tensorrt/src/rectify.cu)融合去畸变和面积缩小。5 秒合成短测每路输出 100 帧，两轮 120 秒 FP16 原尺寸录像回放每路平均 18.56–19.51 FPS。验证范围为文件回放，不涵盖摄像头采集与同步。
 
-本项目基于 [Apple Depth Pro 2](https://github.com/apple-aiml-research/ml-depth-pro-2)。上游模型及衍生物仅限非商业研究。[许可说明](NOTICE.md) · [贡献指南](CONTRIBUTING.md)
+## 如何选择 INT8 层
+
+![INT8 选层分析](docs/figures/sensitivity.png)
+
+在 8 帧 ONNX Runtime CPU 实验中，单独取消第 2 块 FC1 量化后，相对 FP32 的中位偏差由 **1.110% 降至 0.485%**。取消第 11 块的影响很小。[查看选层方法及其与 Jetson 实测的区别](docs/quantization.zh-CN.md)。
+
+本仓库自有代码采用 [Apache-2.0](LICENSE)。本项目基于 [Apple Depth Pro 2](https://github.com/apple-aiml-research/ml-depth-pro-2)。上游模型及衍生物仅限非商业研究。[许可说明](NOTICE.md) · [贡献指南](CONTRIBUTING.md)

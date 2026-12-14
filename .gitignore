@@ -31,3 +31,4 @@ checkpoints/
 .env
 
 !docs/figures/desk.png
+!docs/figures/sensitivity.png
