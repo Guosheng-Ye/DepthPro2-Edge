@@ -10,7 +10,7 @@
 
 使用 TensorRT 和 C++17 推理单目米制深度，支持图像、视频、三路回放和按层选择 INT8。**建议从 FP16 混合精度开始**，再用同一批留出帧评估量化偏差。
 
-当前分支为 `codex/tensorrt`。使用 RDK S100P 时，在完整克隆中执行 `git switch codex/bpu`。
+当前分支为 `dev/tensorrt`。使用 RDK S100P 时，在完整克隆中执行 `git switch dev/bpu`。
 
 ## 实测数据
 

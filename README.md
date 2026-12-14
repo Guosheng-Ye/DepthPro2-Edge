@@ -10,7 +10,7 @@
 
 Build a TensorRT engine for monocular metric depth, run images and video from C++17, and measure how INT8 changes the result. **Start with FP16 mixed precision.** The optional INT8 path lets you select which encoder blocks to quantize.
 
-**Branch** `codex/tensorrt` · For RDK S100P, use `git switch codex/bpu` in a full clone.
+**Branch** `dev/tensorrt` · For RDK S100P, use `git switch dev/bpu` in a full clone.
 
 ## Results
 

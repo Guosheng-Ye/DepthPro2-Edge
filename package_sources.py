@@ -6,7 +6,7 @@ root = Path(__file__).resolve().parent
 dist = root / "dist"
 dist.mkdir(exist_ok=True)
 for platform in ("bpu", "tensorrt"):
-    ref = f"codex/{platform}"
+    ref = f"dev/{platform}"
     if subprocess.run(["git", "show-ref", "--verify", "--quiet", f"refs/heads/{ref}"], cwd=root).returncode:
         ref = f"origin/{ref}"
     name = f"depthpro2-{platform}"
