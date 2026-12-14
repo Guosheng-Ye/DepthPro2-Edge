@@ -4,14 +4,12 @@
 
 ## 1. 在开发机导出
 
-按[共用说明](../common/README.md)准备环境并设置路径。校准目录 `out/cal320/` 为 320×512，`out/cal288/` 为 288×512。使用 320×512 引擎时可省略 288×512 模型的导出、重命名与构建。
+按[共用说明](../common/README.md)准备环境和默认目录。校准目录 `out/cal320/` 为 320×512，`out/cal288/` 为 288×512。使用 320×512 引擎时可省略 288×512 模型的导出、重命名与构建。
 
 ```bash
-python tensorrt/export_fc1.py --upstream "$DP2_SRC" --checkpoint "$DP2_CKPT" \
-  --calib out/cal320 --out out/trt320 --keep 10 11
+python tensorrt/export_fc1.py --calib out/cal320 --out out/trt320 --keep 10 11
 
-python tensorrt/export_fc1.py --upstream "$DP2_SRC" --checkpoint "$DP2_CKPT" \
-  --calib out/cal288 --out out/trt288 --float-only
+python tensorrt/export_fc1.py --calib out/cal288 --out out/trt288 --float-only
 mv out/trt288/dp2s_float.onnx out/trt288/dp2s_front288.onnx
 ```
 
@@ -29,13 +27,20 @@ mv out/trt288/dp2s_float.onnx out/trt288/dp2s_front288.onnx
 已测试 JetPack 6.2.1、TensorRT 10.3、CUDA 12.6、OpenCV 4.8。编译需要 TensorRT、ONNX Parser、CUDA 开发库、nvcc 和[共用依赖](../common/README.md)。将上一步的 ONNX 放到目标板 `models/`，只构建需要的引擎。
 
 ```bash
-cmake -S tensorrt -B build-trt -DCMAKE_BUILD_TYPE=Release -DCMAKE_CUDA_ARCHITECTURES=87
-cmake --build build-trt -j1
-build-trt/dp2_build models/dp2s_float.onnx models/dp2s_float.engine
-build-trt/dp2_build models/dp2s_selective.onnx models/dp2s_selective.engine
-build-trt/dp2_build models/dp2s_front288.onnx models/dp2s_front288.engine
-RUN=build-trt/dp2_run
-MODEL=models/dp2s_float.engine
+cmake -S tensorrt -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_CUDA_ARCHITECTURES=87
+cmake --build build -j1
+./build/dp2_build models/dp2s_float.onnx models/dp2s_float.engine
+./build/dp2_run --demo
+```
+
+默认模型为 `models/dp2s_float.engine`。在 `out/demo/` 查看两张 PNG。需要选层 INT8 或多路基准时再分别构建以下引擎。
+
+```bash
+./build/dp2_build models/dp2s_selective.onnx models/dp2s_selective.engine
+```
+
+```bash
+./build/dp2_build models/dp2s_front288.onnx models/dp2s_front288.engine
 ```
 
 [构建器](src/build.cpp)允许 FP16，要求编码器第 0 块注意力 QKᵀ 和 Softmax 使用 FP32，以应对溢出。融合后引擎检查器只能展示部分边界精度。对照 12 层量化时另外构建 `dp2s_fc1_qdq.engine`。使用 `--layers=layers.json` 输出实际层信息，检查采用 INT8 的 GEMM。单路输入图像、视频、数值评测和测速见[共用说明](../common/README.md)。
@@ -47,30 +52,34 @@ MODEL=models/dp2s_float.engine
 Jetson 的 CSI 相机可通过相应的驱动和 GStreamer 插件接入。以下为使用 Argus 的管线示例，请按传感器支持的模式和标定文件设置分辨率与帧率。
 
 ```bash
-CSI='gst:nvarguscamerasrc sensor-id=0 ! video/x-raw(memory:NVMM),width=1280,height=720,framerate=30/1 ! nvvidconv ! video/x-raw,format=BGRx ! videoconvert ! video/x-raw,format=BGR ! appsink max-buffers=1 drop=true sync=false'
-"$RUN" "$MODEL" "$CSI" --camera=cam.yaml --crop --frames=300 --video-out=out/csi.mp4
+./build/dp2_run 'gst:nvarguscamerasrc sensor-id=0 ! video/x-raw(memory:NVMM),width=1280,height=720,framerate=30/1 ! nvvidconv ! video/x-raw,format=BGRx ! videoconvert ! video/x-raw,format=BGR ! appsink max-buffers=1 drop=true sync=false' \
+  --camera=cam.yaml --crop --frames=300 --video-out=out/csi.mp4
 ```
 
 ## 4. 可选的合成数据自测
 
+这项测试需要上文的三个引擎。只有 FP16 引擎时，使用 `./build/dp2_run --demo` 即可。
+
 ```bash
-bash tensorrt/smoke.sh build-trt models
+bash tensorrt/smoke.sh build models
 ```
 
 [自测脚本](smoke.sh)使用 GStreamer 的 videotestsrc、pngenc、x264enc 和 mp4mux 生成测试图与三路合成 H.264 录像。先运行单路 FP16 和两层 INT8，再用 FP16 回放三路，临时文件自动清理。此测试用于验证程序能否完成解码、前处理、推理、深度换算和统计输出。
 
 ## 5. 可选的多路回放基准
 
-准备 `left.mp4`、`right.mp4`、`front.mp4` 以及同名标定 YAML。每路内参格式见[共用说明](../common/README.md)，有实测高度时可增加顶层字段 `camera_height_m`。左右视频对应 320×512 引擎，前视对应 288×512 引擎。末尾两个数字表示计时秒数与每路投喂速率，另有 2 秒预热。120 秒、20 FPS 时每路至少 2440 帧。
+在 `data/clips/` 准备 `left.mp4`、`right.mp4`、`front.mp4` 以及同名标定 YAML。每路内参格式见[共用说明](../common/README.md)，有实测高度时可增加顶层字段 `camera_height_m`。左右视频对应 320×512 引擎，前视对应 288×512 引擎。末尾两个数字表示计时秒数与每路投喂速率，另有 2 秒预热。120 秒、20 FPS 时每路至少 2440 帧。
 
 ```bash
-build-trt/dp2_three models/dp2s_float.engine models/dp2s_front288.engine \
-  /path/to/clips 120 20 replay.json
+./build/dp2_three models/dp2s_float.engine models/dp2s_front288.engine \
+  data/clips 120 20 replay.json
 ```
 
 [三路程序](src/three.cpp)使用独立的 nvv4l2decoder、nvvidconv、TensorRT 执行上下文和 CUDA 流。每路仅保留最新待处理帧。原图缩小 2 或 2.5 倍时用 [CUDA 处理](src/rectify.cu)，其余比例用 OpenCV。配置 `-DDP2_CUDA_RECTIFY=OFF` 可关闭 CUDA 前处理。报告包含深度输出 FPS、最低滑动一秒帧数、延迟、队列替换次数及首帧 CUDA 与 OpenCV 最大像素差。延迟从计划读取时刻计算到深度输出。
 
 ## 验证记录
+
+v0.1.2 已在 Orin Nano 8GB 上重新编译。内置自测、默认 FP16 模型、显式选层 INT8 模型和合成视频录制均已跑通。同一输入使用默认和显式 FP16 路径时，两种 PNG 输出逐字节一致。
 
 在 Orin Nano 8GB 上，`dp2_run` 使用现有 FP16 引擎从 1280×720 GStreamer 合成实时源取 12 帧，校正并裁剪至 512×320，同时保存毫米图、伪彩图和 MP4。RTP/JPEG 回环接收 12 帧并与伪彩图对照。另测了直接读取合成 RTSP 流 6 帧、RTP/JPEG 取流 8 帧、单图推理和选层 INT8 读 MP4 写 AVI。两种录像均已解码回读。这些短测检查输入输出功能，未连接实体 USB 或 CSI 相机。
 

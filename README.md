@@ -17,7 +17,7 @@
 
 Estimate metric depth from cameras, RTSP streams, images or video in C++17 with **TensorRT FP16**. Select individual FC1 layers for INT8 and measure the effect on depth.
 
-**Branch** `dev/tensorrt` · [Switch to `dev/bpu`](https://github.com/Guosheng-Ye/DepthPro2-Edge/tree/dev/bpu) · [Interactive demo](https://guosheng-ye.github.io/DepthPro2-Edge/?en) · [v0.1.1 notes](docs/releases/v0.1.1.md)
+**Branch** `dev/tensorrt` · [Switch to `dev/bpu`](https://github.com/Guosheng-Ye/DepthPro2-Edge/tree/dev/bpu) · [Interactive demo](https://guosheng-ye.github.io/DepthPro2-Edge/?en) · [v0.1.2 notes](docs/releases/v0.1.2.md)
 
 ## Public RGB-D comparison
 
@@ -45,64 +45,91 @@ The error columns compare 48 held-out frames against PyTorch FP32 at the same re
 
 ## Quick start
 
-**No calibration images?** Use the [public calibration example](docs/guide.md#public-calibration) to create `out/cal320`, then go straight to the export command below.
+Run from the repository or extracted package root. Already have a model for your board? Start at step 2. Supply your own weights and SDK.
 
 ### 1. Export on the host
 
-Prepare the [upstream checkout and local DP2-S checkpoint](docs/guide.md#development-machine). Use a directory of rectified 16:10 images.
+Follow the [host setup](docs/guide.md#development-machine) for the upstream code, checkpoint and Python environment. Put rectified 16:10 images in `data/calibration/`. If you use the [public calibration example](docs/guide.md#public-calibration) to generate `out/cal320/`, skip the first command.
 
 ```bash
-python common/prepare.py --upstream "$DP2_SRC" --images /path/to/calibration \
-  --size 320x512 --out out/cal320
-python tensorrt/export_fc1.py --upstream "$DP2_SRC" --checkpoint "$DP2_CKPT" \
-  --calib out/cal320 --out out/trt320 --keep 10 11
+python common/prepare.py --images data/calibration --out out/cal320
 ```
 
-| Export | Purpose |
-|---|---|
-| `dp2s_float.onnx` | Residual-scaled graph for the FP16 builder |
-| `dp2s_fc1_qdq.onnx` | Activation and weight Q/DQ for all 12 encoder FC1 layers |
-| `dp2s_selective.onnx` | Additional Q/DQ graph with only the requested zero-based blocks |
-
-For just the floating-point graph, replace `--keep 10 11` with `--float-only`. To experiment with other layer sets without recalibrating, use the [standalone selector](tensorrt/select_fc1.py).
+**Export the model**
 
 ```bash
-python tensorrt/select_fc1.py out/trt320/dp2s_fc1_qdq.onnx \
-  out/trt320/last-block.onnx --keep 11
+python tensorrt/export_fc1.py --calib out/cal320 --out out/trt320 --keep 10 11
 ```
 
-### 2. Build and run on the Jetson
+The exporter writes floating-point, all-FC1 INT8 and selective INT8 graphs to `out/trt320/`. For FP16 only, replace `--keep 10 11` with `--float-only`. [Layer selection](tensorrt/select_fc1.py)
 
-Copy the desired ONNX files to `models/` on the Jetson. Install TensorRT with ONNX Parser, CUDA with nvcc, OpenCV 4 and yaml-cpp development packages. Compile each engine on its target device.
+### 2. Build on Jetson
+
+Install TensorRT with ONNX Parser, CUDA with nvcc, OpenCV 4 and yaml-cpp development packages. Copy `out/trt320/dp2s_float.onnx` to `models/` on the board. Skip engine generation if you already have an engine built for this device.
 
 ```bash
-cmake -S tensorrt -B build-trt -DCMAKE_BUILD_TYPE=Release -DCMAKE_CUDA_ARCHITECTURES=87
-cmake --build build-trt -j1
-RUN=build-trt/dp2_run
-MODEL=models/dp2s_float.engine
-build-trt/dp2_build models/dp2s_float.onnx "$MODEL"
-FX=256  # substitute the calibrated focal length at the width of your rectified input
-"$RUN" "$MODEL" image.png --fx="$FX" --out=out/pred
+cmake -S tensorrt -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_CUDA_ARCHITECTURES=87
+cmake --build build -j1
 ```
 
-The first outputs are `000000_mm.png` and `000000_color.png`. Repeat `dp2_build` with the selective ONNX to compare INT8. Add `--layers=layers.json` to the inference command to inspect the TensorRT implementation. See [evaluation and benchmarking](docs/guide.md#target-device).
+**Build the FP16 engine**
+
+```bash
+./build/dp2_build models/dp2s_float.onnx models/dp2s_float.engine
+```
+
+### 3. Run the first frame
+
+The runner loads `models/dp2s_float.engine` by default. Try a generated frame to check model loading, inference and PNG output.
+
+```bash
+./build/dp2_run --demo
+```
+
+Open `out/demo/000000_color.png` for the preview and `out/demo/000000_mm.png` for 16-bit depth in millimeters.
+
+**Use your own image**
+
+Put `image.png` in the project root and replace `420` with the horizontal focal length in pixels at the rectified image width.
+
+```bash
+./build/dp2_run image.png --fx=420 --crop --out=out/pred
+```
+
+**Try selective INT8**
+
+Copy `dp2s_selective.onnx` to `models/` and specify the resulting engine explicitly.
+
+```bash
+./build/dp2_build models/dp2s_selective.onnx models/dp2s_selective.engine
+./build/dp2_run models/dp2s_selective.engine image.png --fx=420 --crop --out=out/int8
+```
 
 ## Cameras and video
 
-Use the runner built from this branch. Replace the calibration files and `RTSP_URL` with your camera settings.
+Pick one example. Replace `cam.yaml` with the calibration for the source. The optional `--crop` center-crops and adjusts intrinsics if aspect ratios differ.
+
+**Capture one frame from a USB camera**
 
 ```bash
-# Capture one frame as a 16-bit millimeter PNG and a color preview
-"$RUN" "$MODEL" 0 --camera=cam.yaml --crop --frames=1 --out=out/snapshot
-
-# Record color depth video from a network camera or a local clip
-"$RUN" "$MODEL" "$RTSP_URL" --camera=network.yaml --crop --frames=300 --video-out=out/live.mp4
-"$RUN" "$MODEL" input.mp4 --camera=cam.yaml --crop --video-out=out/depth.avi
+./build/dp2_run 0 --camera=cam.yaml --crop --frames=1 --out=out/snapshot
 ```
 
-Use `0` or `/dev/video0` for the first V4L2 device. For rectified footage use `--fx` in place of `--camera`. The optional `--crop` center-crops and adjusts intrinsics when aspect ratios differ. [Calibration, image sequences and live streaming with `--stream-out`](docs/guide.md#cameras-and-streams).
+**Convert a local video to color depth**
 
-Orin Nano tests covered synthetic live input, RTSP ingestion, RTP/JPEG output and image and video I/O. Physical USB and CSI cameras remain untested. [Deployment and test notes](tensorrt/README.md)
+```bash
+./build/dp2_run input.mp4 --camera=cam.yaml --crop --video-out=out/depth.mp4
+```
+
+**Record 300 RTSP frames using your camera URL**
+
+```bash
+./build/dp2_run 'rtsp://camera.example:554/live' --camera=cam.yaml --crop --frames=300 --video-out=out/live.mp4
+```
+
+[Calibration, image sequences and streaming](docs/guide.md#cameras-and-streams) · [Evaluation and timing](docs/guide.md#target-device)
+
+Orin Nano tests covered synthetic live input, RTSP, RTP/JPEG output and file I/O. USB and CSI capture remain untested. [Deployment notes](tensorrt/README.md)
 
 ## Quantization notes
 

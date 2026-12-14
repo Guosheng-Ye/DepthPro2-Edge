@@ -9,7 +9,7 @@
 
 <p align="center">
   <a href="README.md">English</a> · <b>简体中文</b> &nbsp; | &nbsp;
-  <a href="tensorrt/README.md">完整部署</a> · <a href="#相机与视频">相机与视频</a> ·
+  <a href="tensorrt/README.md">完整部署</a> · <a href="#快速开始">快速开始</a> · <a href="#相机与视频">相机与视频</a> ·
   <a href="docs/benchmark.zh-CN.md">公开评测</a> · <a href="https://github.com/Guosheng-Ye/DepthPro2-Edge/issues/new/choose">反馈问题</a>
 </p>
 
@@ -17,7 +17,7 @@
 
 使用 C++17 和 TensorRT 从相机、RTSP、图片或视频估计米制深度。支持 FP16 混合精度和 FC1 选层 INT8 量化。
 
-**当前分支** `dev/tensorrt` · [切换到 `dev/bpu`](https://github.com/Guosheng-Ye/DepthPro2-Edge/tree/dev/bpu) · [交互演示](https://guosheng-ye.github.io/DepthPro2-Edge/) · [v0.1.1 版本说明](docs/releases/v0.1.1.md)
+**当前分支** `dev/tensorrt` · [切换到 `dev/bpu`](https://github.com/Guosheng-Ye/DepthPro2-Edge/tree/dev/bpu) · [交互演示](https://guosheng-ye.github.io/DepthPro2-Edge/) · [v0.1.2 版本说明](docs/releases/v0.1.2.md)
 
 ## 公开样本对比
 
@@ -45,49 +45,91 @@
 
 ## 快速开始
 
-没有自有校准图时，先按[公开校准样例](common/README.md#公开校准样例)生成 `out/cal320`，再从下方的模型导出命令开始。
+从仓库或解压后的根目录执行。已有板端模型时，直接跳到第 2 步。源码包不含权重或 SDK。
 
-按[公共说明](common/README.md)准备开发机环境、上游源码和本地 DP2-S 权重，设置 `DP2_SRC` 和 `DP2_CKPT`。使用已校正的 16∶10 图像。
+### 1. 开发机导出
 
-```bash
-python common/prepare.py --upstream "$DP2_SRC" --images /path/to/calibration \
-  --size 320x512 --out out/cal320
-python tensorrt/export_fc1.py --upstream "$DP2_SRC" --checkpoint "$DP2_CKPT" \
-  --calib out/cal320 --out out/trt320 --keep 10 11
-```
-
-一次生成浮点图、12 层 FC1 量化图和保留第 10、11 块的选层图。仅需浮点图时将 `--keep 10 11` 换为 `--float-only`。已有 12 层图可以直接运行[选层脚本](tensorrt/select_fc1.py)，无需再次校准。
-
-将需要的 ONNX 放到板端 `models/`，准备 TensorRT、ONNX Parser、CUDA、nvcc、OpenCV 4 和 yaml-cpp 开发环境。
+按[环境说明](common/README.md#在开发机准备数据)准备上游源码、权重和 Python 环境。把校正后的 16∶10 图片放到 `data/calibration/`。也可以使用[公开校准集](common/README.md#公开校准样例)，生成 `out/cal320/` 后跳过下面第一条命令。
 
 ```bash
-cmake -S tensorrt -B build-trt -DCMAKE_BUILD_TYPE=Release -DCMAKE_CUDA_ARCHITECTURES=87
-cmake --build build-trt -j1
-RUN=build-trt/dp2_run
-MODEL=models/dp2s_float.engine
-build-trt/dp2_build models/dp2s_float.onnx "$MODEL"
-FX=256  # 请替换为输入文件宽度下的校正焦距，单位像素
-"$RUN" "$MODEL" image.png --fx="$FX" --out=out/pred
+python common/prepare.py --images data/calibration --out out/cal320
 ```
 
-输出毫米深度图 `000000_mm.png` 和伪彩图 `000000_color.png`。通过 `--layers=layers.json` 检查实际层精度。焦距换算、留出集评测和计时范围见[板端运行说明](common/README.md)。
+**导出模型**
+
+```bash
+python tensorrt/export_fc1.py --calib out/cal320 --out out/trt320 --keep 10 11
+```
+
+`out/trt320/` 下会生成 FP16 构建用的浮点图、12 层 FC1 量化图和选层 INT8 图。仅需浮点图时将 `--keep 10 11` 换成 `--float-only`。[选层说明](tensorrt/README.md)
+
+### 2. 在 Jetson 上编译
+
+准备 TensorRT、ONNX Parser、CUDA、nvcc、OpenCV 4 和 yaml-cpp 开发库。把 `out/trt320/dp2s_float.onnx` 复制到板端的 `models/`。已有本机引擎时，跳过引擎构建命令。
+
+```bash
+cmake -S tensorrt -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_CUDA_ARCHITECTURES=87
+cmake --build build -j1
+```
+
+**构建 FP16 引擎**
+
+```bash
+./build/dp2_build models/dp2s_float.onnx models/dp2s_float.engine
+```
+
+### 3. 运行第一帧
+
+程序默认加载 `models/dp2s_float.engine`。用内置合成图检查模型加载、推理和写图。
+
+```bash
+./build/dp2_run --demo
+```
+
+在 `out/demo/` 查看 `000000_mm.png`（16 位毫米深度图）和 `000000_color.png`（伪彩预览）。
+
+**换用自己的图片**
+
+将 `image.png` 放在根目录，把 `420` 换成该已校正图片宽度下的水平焦距（像素）。
+
+```bash
+./build/dp2_run image.png --fx=420 --crop --out=out/pred
+```
+
+**切换到选层 INT8**
+
+把 `dp2s_selective.onnx` 复制到 `models/`，然后指定要使用的引擎。
+
+```bash
+./build/dp2_build models/dp2s_selective.onnx models/dp2s_selective.engine
+./build/dp2_run models/dp2s_selective.engine image.png --fx=420 --crop --out=out/int8
+```
 
 ## 相机与视频
 
-`dp2_run` 可同时保存深度图、录制视频和推流。以下示例使用当前分支编译的程序。请将标定文件和 `RTSP_URL` 换成自己的配置。
+按场景选一条命令。把 `cam.yaml` 换成对应相机的标定文件。`--crop` 在输入和模型宽高比不同时居中裁剪并更新内参。
+
+**USB 相机抓拍一帧**
 
 ```bash
-# USB 相机抓拍，写出毫米深度图和伪彩图
-"$RUN" "$MODEL" 0 --camera=cam.yaml --crop --frames=1 --out=out/snapshot
-
-# 网络相机或本地录像，输出伪彩深度视频
-"$RUN" "$MODEL" "$RTSP_URL" --camera=network.yaml --crop --frames=300 --video-out=out/live.mp4
-"$RUN" "$MODEL" input.mp4 --camera=cam.yaml --crop --video-out=out/depth.avi
+./build/dp2_run 0 --camera=cam.yaml --crop --frames=1 --out=out/snapshot
 ```
 
-`0` 等价于 `/dev/video0`。已校正画面使用 `--fx` 替代 `--camera`。宽高比不同时，`--crop` 会居中裁剪并调整内参。[查看标定示例、图片目录、GStreamer 取流和 `--stream-out` 推流](common/README.md#相机与流媒体)。
+**本地视频转深度视频**
 
-Orin Nano 实测覆盖合成实时流、RTSP 取流、RTP/JPEG 推流及图片和视频读写。USB 和 CSI 相机采集尚未实测。[部署与测试记录](tensorrt/README.md)
+```bash
+./build/dp2_run input.mp4 --camera=cam.yaml --crop --video-out=out/depth.mp4
+```
+
+**RTSP 录制 300 帧，请替换示例地址**
+
+```bash
+./build/dp2_run 'rtsp://camera.example:554/live' --camera=cam.yaml --crop --frames=300 --video-out=out/live.mp4
+```
+
+[标定文件、图片目录与推流](common/README.md#相机与流媒体) · [评测与测速](common/README.md#板端运行)
+
+Orin Nano 已实测合成实时流、RTSP 取流、RTP/JPEG 推流和图片视频读写。USB 和 CSI 相机采集尚未实测。[部署记录](tensorrt/README.md)
 
 ## 如何选择 INT8 层
 
