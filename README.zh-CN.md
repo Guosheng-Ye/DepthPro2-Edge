@@ -10,7 +10,7 @@
 
 从单张 RGB 图像推理米制深度。开发机负责导出与 INT16 量化编译，板端通过 C++17 调用 DNN/UCP 加载 HBM。没有摄像头时，可以生成合成图，检查从模型加载到毫米深度图写出的完整流程。
 
-当前分支为 `codex/bpu`。使用 Jetson Orin Nano 时，在完整克隆中执行 `git switch codex/tensorrt`。
+当前分支为 `dev/bpu`。使用 Jetson Orin Nano 时，在完整克隆中执行 `git switch dev/tensorrt`。
 
 ## 实测数据
 
