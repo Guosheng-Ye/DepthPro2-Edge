@@ -29,8 +29,7 @@
 在开发机准备[公开 RGB 帧](benchmark.zh-CN.md)和上游权重。只重绘图表时，可直接将绘图输入换为 `docs/results/layernorm.json`。
 
 ```bash
-python bpu/layernorm_study.py --upstream "$DP2_SRC" --checkpoint "$DP2_CKPT" \
-  --images out/tum/data/rgb --out out/tum/layernorm.json
+python bpu/layernorm_study.py --images out/tum/data/rgb --out out/tum/layernorm.json
 python -m pip install 'matplotlib>=3.6'
 python bpu/plot_layernorm.py out/tum/layernorm.json --out out/tum/layernorm.png
 ```

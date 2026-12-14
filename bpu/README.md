@@ -4,11 +4,10 @@
 
 ## 1. 导出 ONNX 和校准数据
 
-先完成[开发机准备](../common/README.md)，设置 `DP2_SRC`、`DP2_CKPT`，生成 `out/cal320/`。
+先完成[开发机准备](../common/README.md)，生成 `out/cal320/`。
 
 ```bash
-python bpu/export.py --upstream "$DP2_SRC" --checkpoint "$DP2_CKPT" \
-  --calib out/cal320 --out out/bpu320
+python bpu/export.py --calib out/cal320 --out out/bpu320
 ```
 
 [导出脚本](export.py)会替换 12 个编码器块内的 24 个 LayerNorm。每个 token 先取 `m = max(max(abs(x)), 1e-6)`，再对 `x/m` 做中心化，将方差项中的 epsilon 改为 `epsilon/m²`。缩放限制了前缀 token 的平方幅值，减少 INT16 量化时图像 token 的精度损失。脚本打印首帧改写前后最大绝对差与原始输出绝对峰值之比。
@@ -29,17 +28,21 @@ bash bpu/compile.sh out/bpu320
 
 ## 3. 在 S100P 构建并自测
 
-系统需要 Hobot DNN/UCP 开发头文件、`libdnn`、`libhbucp` 和[共用依赖](../common/README.md)。推理使用 C++，自测脚本只用 Python 3 标准库生成一帧临时 BMP。
+系统需要 Hobot DNN/UCP 开发头文件、`libdnn`、`libhbucp` 和[共用依赖](../common/README.md)。内置自测由 C++ 生成测试帧。默认加载 `models/depthpro2-s_320x512_int16_nashm.hbm`。
 
 ```bash
-cmake -S bpu -B build-bpu -DCMAKE_BUILD_TYPE=Release
-cmake --build build-bpu -j1
-RUN=build-bpu/dp2_run
-MODEL=models/depthpro2-s_320x512_int16_nashm.hbm
-bash bpu/smoke.sh "$RUN" "$MODEL"
+cmake -S bpu -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build -j1
+./build/dp2_run --demo
 ```
 
-[自测脚本](smoke.sh)会加载已有 HBM，检查毫米深度图和伪彩色图能否写出，随后删除合成数据。按[共用评测方法](../common/README.md)用独立样本运行 `--eval` 和 `--bench`。板端只需运行推理时，可省略自测脚本。
+生成的毫米图与伪彩图位于 `out/demo/`。使用自己的 HBM 和已校正图片时，指定文件路径，并把 `420` 换成实际焦距。
+
+```bash
+./build/dp2_run models/custom.hbm image.png --fx=420 --crop --out=out/pred
+```
+
+[原自测脚本](smoke.sh)仍兼容显式传入程序和 HBM 路径的调用。精度和测速见[共用说明](../common/README.md#板端运行)。
 
 ## 4. 相机、流媒体与录像
 

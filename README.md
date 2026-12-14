@@ -17,7 +17,7 @@
 
 Estimate metric depth from cameras, RTSP streams, images or video in C++17 with **INT16 inference on the S100P BPU**. Compile an HBM with OpenExplorer and run it with DNN/UCP.
 
-**Branch** `dev/bpu` · [Switch to `dev/tensorrt`](https://github.com/Guosheng-Ye/DepthPro2-Edge/tree/dev/tensorrt) · [Interactive demo](https://guosheng-ye.github.io/DepthPro2-Edge/?en) · [v0.1.1 notes](docs/releases/v0.1.1.md)
+**Branch** `dev/bpu` · [Switch to `dev/tensorrt`](https://github.com/Guosheng-Ye/DepthPro2-Edge/tree/dev/tensorrt) · [Interactive demo](https://guosheng-ye.github.io/DepthPro2-Edge/?en) · [v0.1.2 notes](docs/releases/v0.1.2.md)
 
 ## Public RGB-D comparison
 
@@ -42,59 +42,79 @@ Single-thread device timing on RDK S100P, batch 1. The percentages measure media
 
 ## Quick start
 
-**No calibration images?** Use the [public calibration example](docs/guide.md#public-calibration) to create `out/cal320`, then go straight to the export command below.
+Run from the repository or extracted package root. Already have a model for your board? Start at step 2. Supply your own weights and SDK.
 
 ### 1. Export on the host
 
-Follow the [setup guide](docs/guide.md#development-machine) for the upstream checkout and local DP2-S checkpoint. Use a directory of rectified 16:10 images. Keep evaluation scenes separate.
+Follow the [host setup](docs/guide.md#development-machine) for the upstream code, checkpoint and Python environment. Put rectified 16:10 images in `data/calibration/`. If you use the [public calibration example](docs/guide.md#public-calibration) to generate `out/cal320/`, skip the first command.
 
 ```bash
-python common/prepare.py --upstream "$DP2_SRC" --images /path/to/calibration \
-  --size 320x512 --out out/cal320
-python bpu/export.py --upstream "$DP2_SRC" --checkpoint "$DP2_CKPT" \
-  --calib out/cal320 --out out/bpu320
+python common/prepare.py --images data/calibration --out out/cal320
+```
+
+**Export the model**
+
+```bash
+python bpu/export.py --calib out/cal320 --out out/bpu320
 bash bpu/compile.sh out/bpu320
 ```
 
-The [compiler wrapper](bpu/compile.sh) runs an installed OpenExplorer 3.7.0 Docker image with a 20 GiB memory limit. Set `OE_IMAGE` to override the image. The [configuration](bpu/config.yaml.in) targets `nash-m` with externally normalized float32 input and float32 output. Copy the HBM from `out/bpu320/bpu_model_output/` to `models/` in the board checkout.
+The [compiler wrapper](bpu/compile.sh) uses the OpenExplorer 3.7.0 Docker image with a 20 GiB memory limit. The [configuration](bpu/config.yaml.in) targets `nash-m`.
 
-### 2. Build and test on the board
+### 2. Build on S100P
 
-Install OpenCV 4 and yaml-cpp development packages alongside the Hobot DNN and UCP SDK.
-
-```bash
-cmake -S bpu -B build-bpu -DCMAKE_BUILD_TYPE=Release
-cmake --build build-bpu -j1
-RUN=build-bpu/dp2_run
-MODEL=models/depthpro2-s_320x512_int16_nashm.hbm
-bash bpu/smoke.sh "$RUN" "$MODEL"
-```
-
-The [smoke test](bpu/smoke.sh) generates a temporary BMP, runs the HBM and checks both depth images. Only the test-pattern generator uses Python. For your own rectified image, substitute its calibrated horizontal focal length in pixels.
+Install Hobot DNN/UCP, OpenCV 4 and yaml-cpp development packages. Copy the HBM from `out/bpu320/bpu_model_output/` to `models/` on the board.
 
 ```bash
-FX=256  # example for a 512-pixel-wide image
-"$RUN" "$MODEL" image.png --fx="$FX" --out=out/pred
+cmake -S bpu -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build -j1
 ```
 
-The first outputs are `000000_mm.png` (16-bit millimeters) and `000000_color.png` (preview). See [raw camera input, evaluation and benchmarking](docs/guide.md#target-device).
+### 3. Run the first frame
+
+The runner loads `models/depthpro2-s_320x512_int16_nashm.hbm` by default. Try a generated frame to check model loading, inference and PNG output.
+
+```bash
+./build/dp2_run --demo
+```
+
+Open `out/demo/000000_color.png` for the preview and `out/demo/000000_mm.png` for 16-bit depth in millimeters.
+
+**Use your own image**
+
+Put `image.png` in the project root and replace `420` with the horizontal focal length in pixels at the rectified image width.
+
+```bash
+./build/dp2_run image.png --fx=420 --crop --out=out/pred
+```
+
+For a custom HBM, place the model before the image, e.g. `./build/dp2_run models/custom.hbm image.png --fx=420 --crop --out=out/pred`.
 
 ## Cameras and video
 
-Use the runner built from this branch. Replace the calibration files and `RTSP_URL` with your camera settings.
+Pick one example. Replace `cam.yaml` with the calibration for the source. The optional `--crop` center-crops and adjusts intrinsics if aspect ratios differ.
+
+**Capture one frame from a USB camera**
 
 ```bash
-# Capture one frame as a 16-bit millimeter PNG and a color preview
-"$RUN" "$MODEL" 0 --camera=cam.yaml --crop --frames=1 --out=out/snapshot
-
-# Record color depth video from a network camera or a local clip
-"$RUN" "$MODEL" "$RTSP_URL" --camera=network.yaml --crop --frames=300 --video-out=out/live.mp4
-"$RUN" "$MODEL" input.mp4 --camera=cam.yaml --crop --video-out=out/depth.avi
+./build/dp2_run 0 --camera=cam.yaml --crop --frames=1 --out=out/snapshot
 ```
 
-Use `0` or `/dev/video0` for the first V4L2 device. For rectified footage use `--fx` in place of `--camera`. The optional `--crop` center-crops and adjusts intrinsics when aspect ratios differ. [Calibration, image sequences and live streaming with `--stream-out`](docs/guide.md#cameras-and-streams).
+**Convert a local video to color depth**
 
-S100P tests covered HBM inference and PNG output. The new capture, recording and streaming paths have host tests and still need an S100P run. [Deployment and test notes](bpu/README.md)
+```bash
+./build/dp2_run input.mp4 --camera=cam.yaml --crop --video-out=out/depth.mp4
+```
+
+**Record 300 RTSP frames using your camera URL**
+
+```bash
+./build/dp2_run 'rtsp://camera.example:554/live' --camera=cam.yaml --crop --frames=300 --video-out=out/live.mp4
+```
+
+[Calibration, image sequences and streaming](docs/guide.md#cameras-and-streams) · [Evaluation and timing](docs/guide.md#target-device)
+
+S100P tests covered HBM inference and PNG output. The new media options and shorter commands have host coverage and still need an S100P run. [Deployment notes](bpu/README.md)
 
 ## Why scale LayerNorm?
 

@@ -8,6 +8,7 @@ import numpy as np
 import torch
 
 from export import load_model, scale_layernorms
+from export_utils import add_model_paths
 
 
 def rounded_zero(x, prefix):
@@ -51,8 +52,7 @@ def study(model, transform, images):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--upstream", required=True, type=Path)
-    parser.add_argument("--checkpoint", required=True, type=Path)
+    add_model_paths(parser)
     parser.add_argument("--images", required=True, type=Path)
     parser.add_argument("--out", required=True, type=Path)
     args = parser.parse_args()

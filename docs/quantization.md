@@ -29,8 +29,7 @@ This preserves the original real-valued expression even near constant tokens. Th
 Prepare the [RGB inputs](benchmark.md) and an upstream checkpoint on the host. To redraw the chart alone, use `docs/results/layernorm.json` as the plot input.
 
 ```bash
-python bpu/layernorm_study.py --upstream "$DP2_SRC" --checkpoint "$DP2_CKPT" \
-  --images out/tum/data/rgb --out out/tum/layernorm.json
+python bpu/layernorm_study.py --images out/tum/data/rgb --out out/tum/layernorm.json
 python -m pip install 'matplotlib>=3.6'
 python bpu/plot_layernorm.py out/tum/layernorm.json --out out/tum/layernorm.png
 ```
