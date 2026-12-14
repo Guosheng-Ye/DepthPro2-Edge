@@ -17,7 +17,7 @@
 
 使用 C++17 和 TensorRT 从相机、RTSP、图片或视频估计米制深度。支持 FP16 混合精度和 FC1 选层 INT8 量化。
 
-**当前分支** `dev/tensorrt` · [切换到 `dev/bpu`](https://github.com/Guosheng-Ye/DepthPro2-Edge/tree/dev/bpu) · [交互演示](https://guosheng-ye.github.io/DepthPro2-Edge/) · [v0.1.0 版本说明](docs/releases/v0.1.0.md)
+**当前分支** `dev/tensorrt` · [切换到 `dev/bpu`](https://github.com/Guosheng-Ye/DepthPro2-Edge/tree/dev/bpu) · [交互演示](https://guosheng-ye.github.io/DepthPro2-Edge/) · [v0.1.1 版本说明](docs/releases/v0.1.1.md)
 
 ## 公开样本对比
 
