@@ -29,3 +29,5 @@ checkpoints/
 *.bundle
 *.log
 .env
+
+!docs/figures/desk.png

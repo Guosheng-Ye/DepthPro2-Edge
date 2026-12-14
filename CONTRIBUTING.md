@@ -9,6 +9,6 @@ A checkout contains one backend. Use `git switch dev/bpu` or `git switch dev/ten
 
 Run the [host tests](docs/guide.md#local-tests) before and after quantization changes. For a device run, report the board, SDK, resolution, precision, warmup, frame count and timing boundary. Keep selection images separate from held-out images. State whether a result measures agreement with FP32 or physical distance.
 
-Share source and aggregate results only. Keep weights, engines, calibration, recordings, SDK files, private paths and network addresses out of contributions. The project owner still needs to select a source license before public release.
+Share source, aggregate results and appropriately credited public examples only. Keep weights, engines, calibration, recordings, SDK files, private paths and network addresses out of contributions. Original code is under [Apache-2.0](LICENSE). Document the source, license and modifications for public examples in [NOTICE.md](NOTICE.md).
 
 Maintainers with both branch references available can run `python3 package_sources.py` to create source ZIPs in `dist/`. It archives committed files from each branch, preferring local branches over remote-tracking references. Source ZIPs can be used independently of Git.
