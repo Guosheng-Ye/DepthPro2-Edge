@@ -10,7 +10,7 @@
 
 Convert a single RGB image to metric depth with **INT16 inference on the S100P BPU**. Export the model with PyTorch, compile an HBM with OpenExplorer and run it in C++17. A generated test pattern lets you check the complete board path without a camera.
 
-**Branch** `dev/bpu` · For Jetson Orin Nano, use `git switch dev/tensorrt` in a full clone.
+**Branch** `dev/bpu` · For Jetson Orin Nano, use `git switch dev/tensorrt` in a full clone. · [v0.1.0 notes](docs/releases/v0.1.0.md)
 
 ## Public RGB-D comparison
 
