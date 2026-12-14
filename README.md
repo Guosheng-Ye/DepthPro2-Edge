@@ -3,7 +3,7 @@
 <p align="center">
   <b>English</b> · <a href="README.zh-CN.md">简体中文</a> &nbsp; | &nbsp;
   <a href="#quick-start">Quick start</a> · <a href="#results">Results</a> ·
-  <a href="docs/guide.md">Evaluation</a> · <a href="NOTICE.md">Licensing</a>
+  <a href="docs/guide.md">Evaluation</a> · <a href="docs/benchmark.md">RGB-D</a> · <a href="LICENSE">Apache-2.0</a>
 </p>
 
 # Depth Pro 2-S on RDK S100P
@@ -12,14 +12,26 @@ Convert a single RGB image to metric depth with **INT16 inference on the S100P B
 
 **Branch** `dev/bpu` · For Jetson Orin Nano, use `git switch dev/tensorrt` in a full clone.
 
+## Public RGB-D comparison
+
+![RGB, registered Kinect depth, PyTorch FP32 and three board outputs](docs/figures/desk.png)
+
+[**48 frames · results and reproduction**](docs/benchmark.md) · [LayerNorm diagnostics](docs/quantization.md)
+
+[TUM RGB-D](https://cvg.cit.tum.de/data/datasets/rgbd-dataset) fr1/desk, Sturm et al. · [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) · Cropped, resized and colorized with a shared scale. Gray marks missing Kinect depth.
+
+On the public sequence the S100P measured **0.1668 AbsRel** against the sensor, compared with **0.1397** for PyTorch FP32. Median deviation from FP32 was **2.345%**.
+
 ## Results
+
+The following timing and distance bands come from separate tests with private inputs.
 
 | Input H × W | Device inference | 0.3–2 m | 2–6 m | 6–20 m |
 |---|---:|---:|---:|---:|
 | **320 × 512** | **11.9 ms** | **1.4%** | **1.4%** | **4.6%** |
 | 384 × 608 | 19.5 ms | 3.1% | 2.4% | 5.8% |
 
-Single-thread device timing on RDK S100P, batch 1. The percentages measure median absolute relative deviation from same-size PyTorch FP32 on 45 held-out frames. The 320 × 512 model used 71 calibration frames. Physical distance accuracy requires independent ground truth. See [how the bands are computed](docs/guide.md#reading-the-reports).
+Single-thread device timing on RDK S100P, batch 1. The percentages measure median absolute relative deviation from same-size PyTorch FP32 on 45 held-out frames. The 320 × 512 model used 71 calibration frames. For sensor measurements see the [public sequence](docs/benchmark.md). See [how the bands are computed](docs/guide.md#reading-the-reports).
 
 ## Quick start
 
@@ -70,6 +82,12 @@ LN(x, epsilon) = LN(y, epsilon / m²)
 
 The affine parameters stay unchanged. The script reports the first-frame floating-point difference before compilation. Use the [host tests](docs/guide.md#local-tests) to check both tiny and high-amplitude tokens without loading weights.
 
+![LayerNorm diagnostics](docs/figures/layernorm.png)
+
+In a symmetric INT16 simulation, **95.5%** of the centered squared patch values rounded to zero in block 7, Norm 1. Token scaling reduced this to **5.9%**. [See the assumptions and reproduce the experiment](docs/quantization.md).
+
 ## Research use
 
-This independent implementation builds on [Apple Depth Pro 2](https://github.com/apple-aiml-research/ml-depth-pro-2). Bring your own checkpoint and SDK. The upstream model and derivatives are limited to non-commercial research. [Attribution and license status](NOTICE.md) · [Contributing](CONTRIBUTING.md)
+This independent implementation builds on [Apple Depth Pro 2](https://github.com/apple-aiml-research/ml-depth-pro-2). Bring your own checkpoint and SDK. The upstream model and derivatives are limited to non-commercial research. [Third-party terms](NOTICE.md) · [Contributing](CONTRIBUTING.md)
+
+Original code is licensed under [Apache-2.0](LICENSE). [Model and dataset terms](NOTICE.md) apply separately.

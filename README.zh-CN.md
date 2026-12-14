@@ -3,7 +3,7 @@
 <p align="center">
   <a href="README.md">English</a> · <b>简体中文</b> &nbsp; | &nbsp;
   <a href="bpu/README.md">完整部署</a> · <a href="common/README.md">数据与评测</a> ·
-  <a href="NOTICE.md">许可说明</a>
+  <a href="docs/benchmark.zh-CN.md">公开评测</a> · <a href="LICENSE">Apache-2.0</a>
 </p>
 
 # 在 RDK S100P 上运行 Depth Pro 2-S
@@ -12,14 +12,26 @@
 
 当前分支为 `dev/bpu`。使用 Jetson Orin Nano 时，在完整克隆中执行 `git switch dev/tensorrt`。
 
-## 实测数据
+## 公开样本对比
+
+![同一帧 RGB、Kinect 配准深度、原始 FP32 与三种板端输出](docs/figures/desk.png)
+
+[**48 帧评测结果与复现步骤**](docs/benchmark.zh-CN.md) · [LayerNorm 分析](docs/quantization.zh-CN.md)
+
+样本来自 Sturm 等人的 [TUM RGB-D](https://cvg.cit.tum.de/data/datasets/rgbd-dataset) fr1/desk，遵循 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)。图像经裁剪和缩放，深度图使用相同色标，灰色表示 Kinect 缺测。
+
+以传感器为参考，S100P 的平均绝对相对误差（AbsRel）为 **0.1668**，PyTorch FP32 为 **0.1397**。S100P 相对 FP32 的中位偏差为 **2.345%**。
+
+## 性能与分段偏差
+
+以下性能和分段误差来自另一次使用非公开数据的测试。
 
 | 输入高 × 宽 | 设备推理 | 0.3–2 m | 2–6 m | 6–20 m |
 |---|---:|---:|---:|---:|
 | **320 × 512** | **11.9 ms** | **1.4%** | **1.4%** | **4.6%** |
 | 384 × 608 | 19.5 ms | 3.1% | 2.4% | 5.8% |
 
-S100P 单线程设备推理，batch 1。320 × 512 使用 71 帧校准。百分比为 45 帧留出集相对同尺寸 PyTorch FP32 的分段绝对相对误差中位数。真实距离精度还需要独立真值。
+S100P 单线程设备推理，batch 1。320 × 512 使用 71 帧校准。百分比为 45 帧留出集相对同尺寸 PyTorch FP32 的分段绝对相对误差中位数。
 
 ## 快速开始
 
@@ -57,4 +69,8 @@ LN(x, epsilon) = LN(y, epsilon / m²)
 
 导出时会打印第一帧在浮点改写前后的差异。可运行[无需权重的测试](docs/guide.md#local-tests)检查极小、常数及高幅值输入。详细配置和验证记录见 [BPU 工程说明](bpu/README.md)。
 
-本项目基于 [Apple Depth Pro 2](https://github.com/apple-aiml-research/ml-depth-pro-2)，不附带模型及 SDK。上游模型及衍生物仅限非商业研究。[许可说明](NOTICE.md) · [贡献指南](CONTRIBUTING.md)
+![LayerNorm 分析](docs/figures/layernorm.png)
+
+在对称 INT16 模拟中，第 7 块第一个 LayerNorm 内，图像 token 去均值后平方的元素有 **95.5%** 舍入为零。按 token 缩放后降至 **5.9%**。[查看模拟假设与复现步骤](docs/quantization.zh-CN.md)。
+
+本仓库自有代码采用 [Apache-2.0](LICENSE)。本项目基于 [Apple Depth Pro 2](https://github.com/apple-aiml-research/ml-depth-pro-2)，不附带模型及 SDK。上游模型及衍生物仅限非商业研究。[许可说明](NOTICE.md) · [贡献指南](CONTRIBUTING.md)
