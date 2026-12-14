@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Interactive depth comparison / 交互式深度对比
+    url: https://guosheng-ye.github.io/DepthPro2-Edge/
+    about: Compare the S100P and Orin Nano on the same RGB frame. 拖动滑块查看同帧预测。
+  - name: Latest source packages / 最新版源码
+    url: https://github.com/Guosheng-Ye/DepthPro2-Edge/releases/latest
+    about: Choose the BPU or TensorRT ZIP for your platform. 请按平台选择对应的 ZIP 附件。

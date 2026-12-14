@@ -4,6 +4,7 @@ from base64 import b64encode
 from html import escape
 import json
 from pathlib import Path
+import shutil
 import subprocess
 from zipfile import ZipFile
 
@@ -45,6 +46,7 @@ def build(out, version):
                 page = page.replace("@RESULTS@", json.dumps(results).replace("<", "\\u003c"))
             for label, data in values.items():
                 page = page.replace(f"@{label.upper()}@", b64encode(data).decode("ascii"))
+    shutil.copyfile(ROOT / "site/social-preview.png", out / "social-preview.png")
     (out / "index.html").write_text(page, encoding="utf-8")
     print(out / "index.html")
 
