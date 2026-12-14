@@ -38,6 +38,23 @@ Use a fresh output directory for each set. The tool preserves aspect ratio and a
 
 Exporters read tensors in filename order and retain the first tensor as the export sample. The calibration set need not fit in memory. Follow the [branch quick start](../README.md) to export and compile.
 
+## Public calibration
+
+If you have no calibration images, use the [TUM RGB-D fr3/cabinet archive](https://cvg.cit.tum.de/data/datasets/rgbd-dataset/download) with the upstream environment above. Keep [fr1/desk](benchmark.md) separate for evaluation. Start with a fresh `out/cal320` directory.
+
+```bash
+mkdir -p out/tum
+curl -fL https://cvg.cit.tum.de/rgbd/dataset/freiburg3/rgbd_dataset_freiburg3_cabinet.tgz \
+  -o out/tum/cabinet.tgz
+python research/tum.py out/tum/cabinet.tgz out/tum/cabinet --calibration --count 48
+python common/prepare.py --upstream "$DP2_SRC" --images out/tum/cabinet/rgb \
+  --size 320x512 --out out/cal320
+```
+
+Continue with the exporter command in the [quick start](../README.md#quick-start). Skip its initial `common/prepare.py` command. The [sampler](../research/tum.py) selects 48 of 1,147 RGB images by evenly spaced indices after timestamp sorting. It crops rows 40–439 and resizes with area filtering. The dataset is credited in [NOTICE](../NOTICE.md).
+
+This example was tested through host export of the BPU ONNX with 48 compiler calibration inputs and the three TensorRT ONNX graphs. The board measurements use earlier models with separate calibration. For deployment, sample a range of distances and scenes representative of your camera.
+
 ## Target device
 
 Requirements include C++17, CMake 3.18+, OpenCV 4 with video I/O, yaml-cpp, and the platform SDK. Copy only the matching model and your own evaluation pairs to the target. Set `RUN` and `MODEL` as shown in the branch quick start.

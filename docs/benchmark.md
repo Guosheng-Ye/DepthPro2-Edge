@@ -24,7 +24,7 @@ Frame 14 from the [TUM RGB-D Benchmark](https://cvg.cit.tum.de/data/datasets/rgb
 
 ## 1. Prepare on the host
 
-Follow [host setup](guide.md#development-machine). Use OpenCV 4.5.1 or newer and fresh output directories. Use other scenes for calibration.
+Follow [host setup](guide.md#development-machine). Use OpenCV 4.5.1 or newer and fresh output directories. For calibration use another scene such as [fr3/cabinet](guide.md#public-calibration).
 
 ```bash
 mkdir -p out/tum
