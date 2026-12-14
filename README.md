@@ -1,16 +1,23 @@
 ![Depth Pro 2-S on RDK S100P · BPU INT16 · C++17](docs/banner.svg)
 
 <p align="center">
+  <a href="https://github.com/Guosheng-Ye/DepthPro2-Edge/actions/workflows/ci.yml?query=branch%3Adev%2Fbpu"><img src="https://github.com/Guosheng-Ye/DepthPro2-Edge/actions/workflows/ci.yml/badge.svg?branch=dev%2Fbpu" alt="dev/bpu host tests"></a>
+  <a href="https://github.com/Guosheng-Ye/DepthPro2-Edge/releases/latest"><img src="https://img.shields.io/github/v/release/Guosheng-Ye/DepthPro2-Edge?color=087b69" alt="Latest release"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/github/license/Guosheng-Ye/DepthPro2-Edge?color=385783" alt="Source license"></a>
+  <a href="https://guosheng-ye.github.io/DepthPro2-Edge/?en"><img src="https://img.shields.io/badge/Pages-Depth%20demo-5368bf" alt="Interactive depth demo"></a>
+</p>
+
+<p align="center">
   <b>English</b> · <a href="README.zh-CN.md">简体中文</a> &nbsp; | &nbsp;
   <a href="#quick-start">Quick start</a> · <a href="#results">Results</a> ·
-  <a href="docs/guide.md">Evaluation</a> · <a href="docs/benchmark.md">RGB-D</a> · <a href="LICENSE">Apache-2.0</a>
+  <a href="docs/guide.md">Evaluation</a> · <a href="docs/benchmark.md">RGB-D</a> · <a href="https://github.com/Guosheng-Ye/DepthPro2-Edge/issues/new/choose">Report an issue</a>
 </p>
 
 # Depth Pro 2-S on RDK S100P
 
 Convert a single RGB image to metric depth with **INT16 inference on the S100P BPU**. Export the model with PyTorch, compile an HBM with OpenExplorer and run it in C++17. A generated test pattern lets you check the complete board path without a camera.
 
-**Branch** `dev/bpu` · For Jetson Orin Nano, use `git switch dev/tensorrt` in a full clone. · [v0.1.0 notes](docs/releases/v0.1.0.md)
+**Branch** `dev/bpu` · [Switch to `dev/tensorrt`](https://github.com/Guosheng-Ye/DepthPro2-Edge/tree/dev/tensorrt) · [Interactive demo](https://guosheng-ye.github.io/DepthPro2-Edge/?en) · [v0.1.0 notes](docs/releases/v0.1.0.md)
 
 ## Public RGB-D comparison
 

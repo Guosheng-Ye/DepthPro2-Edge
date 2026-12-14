@@ -1,16 +1,23 @@
 ![Depth Pro 2-S · RDK S100P · BPU INT16](docs/banner.svg)
 
 <p align="center">
+  <a href="https://github.com/Guosheng-Ye/DepthPro2-Edge/actions/workflows/ci.yml?query=branch%3Adev%2Fbpu"><img src="https://github.com/Guosheng-Ye/DepthPro2-Edge/actions/workflows/ci.yml/badge.svg?branch=dev%2Fbpu" alt="dev/bpu host tests"></a>
+  <a href="https://github.com/Guosheng-Ye/DepthPro2-Edge/releases/latest"><img src="https://img.shields.io/github/v/release/Guosheng-Ye/DepthPro2-Edge?color=087b69" alt="Latest release"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/github/license/Guosheng-Ye/DepthPro2-Edge?color=385783" alt="Source license"></a>
+  <a href="https://guosheng-ye.github.io/DepthPro2-Edge/"><img src="https://img.shields.io/badge/Pages-Depth%20demo-5368bf" alt="Interactive depth demo"></a>
+</p>
+
+<p align="center">
   <a href="README.md">English</a> · <b>简体中文</b> &nbsp; | &nbsp;
   <a href="bpu/README.md">完整部署</a> · <a href="common/README.md">数据与评测</a> ·
-  <a href="docs/benchmark.zh-CN.md">公开评测</a> · <a href="LICENSE">Apache-2.0</a>
+  <a href="docs/benchmark.zh-CN.md">公开评测</a> · <a href="https://github.com/Guosheng-Ye/DepthPro2-Edge/issues/new/choose">反馈问题</a>
 </p>
 
 # 在 RDK S100P 上运行 Depth Pro 2-S
 
 从单张 RGB 图像推理米制深度。开发机负责导出与 INT16 量化编译，板端通过 C++17 调用 DNN/UCP 加载 HBM。没有摄像头时，可以生成合成图，检查从模型加载到毫米深度图写出的完整流程。
 
-当前分支为 `dev/bpu`。使用 Jetson Orin Nano 时，在完整克隆中执行 `git switch dev/tensorrt`。 [v0.1.0 版本说明](docs/releases/v0.1.0.md)
+**当前分支** `dev/bpu` · [切换到 `dev/tensorrt`](https://github.com/Guosheng-Ye/DepthPro2-Edge/tree/dev/tensorrt) · [交互演示](https://guosheng-ye.github.io/DepthPro2-Edge/) · [v0.1.0 版本说明](docs/releases/v0.1.0.md)
 
 ## 公开样本对比
 
