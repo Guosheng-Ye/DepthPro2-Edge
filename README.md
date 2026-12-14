@@ -35,6 +35,8 @@ Single-thread device timing on RDK S100P, batch 1. The percentages measure media
 
 ## Quick start
 
+**No calibration images?** Use the [public calibration example](docs/guide.md#public-calibration) to create `out/cal320`, then go straight to the export command below.
+
 ### 1. Export on the host
 
 Follow the [setup guide](docs/guide.md#development-machine) for the upstream checkout and local DP2-S checkpoint. Use a directory of rectified 16:10 images. Keep evaluation scenes separate.
