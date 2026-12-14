@@ -9,13 +9,13 @@
 
 <p align="center">
   <a href="README.md">English</a> · <b>简体中文</b> &nbsp; | &nbsp;
-  <a href="tensorrt/README.md">完整部署</a> · <a href="common/README.md">数据与评测</a> ·
+  <a href="tensorrt/README.md">完整部署</a> · <a href="#相机与视频">相机与视频</a> ·
   <a href="docs/benchmark.zh-CN.md">公开评测</a> · <a href="https://github.com/Guosheng-Ye/DepthPro2-Edge/issues/new/choose">反馈问题</a>
 </p>
 
 # 在 Jetson Orin Nano 上运行 Depth Pro 2-S
 
-使用 TensorRT 和 C++17 推理单目米制深度，支持图像、视频、三路回放和按层选择 INT8。**建议从 FP16 混合精度开始**，再用同一批留出帧评估量化偏差。
+使用 C++17 和 TensorRT 从相机、RTSP、图片或视频估计米制深度。支持 FP16 混合精度和 FC1 选层 INT8 量化。
 
 **当前分支** `dev/tensorrt` · [切换到 `dev/bpu`](https://github.com/Guosheng-Ye/DepthPro2-Edge/tree/dev/bpu) · [交互演示](https://guosheng-ye.github.io/DepthPro2-Edge/) · [v0.1.0 版本说明](docs/releases/v0.1.0.md)
 
@@ -72,15 +72,22 @@ FX=256  # 请替换为输入文件宽度下的校正焦距，单位像素
 
 输出毫米深度图 `000000_mm.png` 和伪彩图 `000000_color.png`。通过 `--layers=layers.json` 检查实际层精度。焦距换算、留出集评测和计时范围见[板端运行说明](common/README.md)。
 
-## 无相机回放
+## 相机与视频
 
-按[完整部署说明](tensorrt/README.md)准备 320 × 512 的 FP16、两层 INT8 和 288 × 512 的前视 FP16 引擎，以及 GStreamer 编解码插件。
+`dp2_run` 可同时保存深度图、录制视频和推流。以下示例使用当前分支编译的程序。请将标定文件和 `RTSP_URL` 换成自己的配置。
 
 ```bash
-bash tensorrt/smoke.sh build-trt models
+# USB 相机抓拍，写出毫米深度图和伪彩图
+"$RUN" "$MODEL" 0 --camera=cam.yaml --crop --frames=1 --out=out/snapshot
+
+# 网络相机或本地录像，输出伪彩深度视频
+"$RUN" "$MODEL" "$RTSP_URL" --camera=network.yaml --crop --frames=300 --video-out=out/live.mp4
+"$RUN" "$MODEL" input.mp4 --camera=cam.yaml --crop --video-out=out/depth.avi
 ```
 
-[三路程序](tensorrt/src/three.cpp)使用独立硬件解码器、执行上下文和 CUDA 流。[CUDA 前处理](tensorrt/src/rectify.cu)融合去畸变和面积缩小。5 秒合成短测每路输出 100 帧，两轮 120 秒 FP16 原尺寸录像回放每路平均 18.56–19.51 FPS。验证范围为文件回放，不涵盖摄像头采集与同步。
+`0` 等价于 `/dev/video0`。已校正画面使用 `--fx` 替代 `--camera`。宽高比不同时，`--crop` 会居中裁剪并调整内参。[查看标定示例、图片目录、GStreamer 取流和 `--stream-out` 推流](common/README.md#相机与流媒体)。
+
+Orin Nano 实测覆盖合成实时流、RTSP 取流、RTP/JPEG 推流及图片和视频读写。USB 和 CSI 相机采集尚未实测。[部署与测试记录](tensorrt/README.md)
 
 ## 如何选择 INT8 层
 

@@ -1,10 +1,10 @@
 # Jetson Orin Nano · TensorRT
 
-维护范围包括 DP2-S 残差缩放、FC1 量化选层、TensorRT 引擎构建、C++ 单路推理和 CUDA 三路回放。只需本目录和同级 `common/`。从解压后的顶层目录执行命令。默认推荐 FP16 混合精度，INT8 用于精度和性能对照。
+维护范围包括 DP2-S 残差缩放、FC1 量化选层、TensorRT 引擎构建、C++ 相机取流、图片和视频处理。只需本目录和同级 `common/`。从解压后的顶层目录执行命令。默认推荐 FP16 混合精度，INT8 用于精度和性能对照。
 
 ## 1. 在开发机导出
 
-按[共用说明](../common/README.md)准备环境并设置路径。校准目录 `out/cal320/` 为 320×512，`out/cal288/` 为 288×512。只做单路时可省略前视导出、重命名及对应引擎构建。
+按[共用说明](../common/README.md)准备环境并设置路径。校准目录 `out/cal320/` 为 320×512，`out/cal288/` 为 288×512。使用 320×512 引擎时可省略 288×512 模型的导出、重命名与构建。
 
 ```bash
 python tensorrt/export_fc1.py --upstream "$DP2_SRC" --checkpoint "$DP2_CKPT" \
@@ -40,7 +40,18 @@ MODEL=models/dp2s_float.engine
 
 [构建器](src/build.cpp)允许 FP16，要求编码器第 0 块注意力 QKᵀ 和 Softmax 使用 FP32，以应对溢出。融合后引擎检查器只能展示部分边界精度。对照 12 层量化时另外构建 `dp2s_fc1_qdq.engine`。使用 `--layers=layers.json` 输出实际层信息，检查采用 INT8 的 GEMM。单路输入图像、视频、数值评测和测速见[共用说明](../common/README.md)。
 
-## 3. 无相机链路自测
+## 3. 相机、流媒体与录像
+
+`dp2_run` 支持 V4L2 相机、RTSP、GStreamer、图片和本地视频。根据需要组合 `--out`、`--video-out` 和 `--stream-out`。[命令与标定文件示例](../common/README.md#相机与流媒体)
+
+Jetson 的 CSI 相机可通过相应的驱动和 GStreamer 插件接入。以下为使用 Argus 的管线示例，请按传感器支持的模式和标定文件设置分辨率与帧率。
+
+```bash
+CSI='gst:nvarguscamerasrc sensor-id=0 ! video/x-raw(memory:NVMM),width=1280,height=720,framerate=30/1 ! nvvidconv ! video/x-raw,format=BGRx ! videoconvert ! video/x-raw,format=BGR ! appsink max-buffers=1 drop=true sync=false'
+"$RUN" "$MODEL" "$CSI" --camera=cam.yaml --crop --frames=300 --video-out=out/csi.mp4
+```
+
+## 4. 可选的合成数据自测
 
 ```bash
 bash tensorrt/smoke.sh build-trt models
@@ -48,7 +59,7 @@ bash tensorrt/smoke.sh build-trt models
 
 [自测脚本](smoke.sh)使用 GStreamer 的 videotestsrc、pngenc、x264enc 和 mp4mux 生成测试图与三路合成 H.264 录像。先运行单路 FP16 和两层 INT8，再用 FP16 回放三路，临时文件自动清理。此测试用于验证程序能否完成解码、前处理、推理、深度换算和统计输出。
 
-## 4. 自有录像回放
+## 5. 可选的多路回放基准
 
 准备 `left.mp4`、`right.mp4`、`front.mp4` 以及同名标定 YAML。每路内参格式见[共用说明](../common/README.md)，有实测高度时可增加顶层字段 `camera_height_m`。左右视频对应 320×512 引擎，前视对应 288×512 引擎。末尾两个数字表示计时秒数与每路投喂速率，另有 2 秒预热。120 秒、20 FPS 时每路至少 2440 帧。
 
@@ -60,6 +71,8 @@ build-trt/dp2_three models/dp2s_float.engine models/dp2s_front288.engine \
 [三路程序](src/three.cpp)使用独立的 nvv4l2decoder、nvvidconv、TensorRT 执行上下文和 CUDA 流。每路仅保留最新待处理帧。原图缩小 2 或 2.5 倍时用 [CUDA 处理](src/rectify.cu)，其余比例用 OpenCV。配置 `-DDP2_CUDA_RECTIFY=OFF` 可关闭 CUDA 前处理。报告包含深度输出 FPS、最低滑动一秒帧数、延迟、队列替换次数及首帧 CUDA 与 OpenCV 最大像素差。延迟从计划读取时刻计算到深度输出。
 
 ## 验证记录
+
+在 Orin Nano 8GB 上，`dp2_run` 使用现有 FP16 引擎从 1280×720 GStreamer 合成实时源取 12 帧，校正并裁剪至 512×320，同时保存毫米图、伪彩图和 MP4。RTP/JPEG 回环接收 12 帧并与伪彩图对照。另测了直接读取合成 RTSP 流 6 帧、RTP/JPEG 取流 8 帧、单图推理和选层 INT8 读 MP4 写 AVI。两种录像均已解码回读。这些短测检查输入输出功能，未连接实体 USB 或 CSI 相机。
 
 2026-12-14 在 Orin Nano 8GB 实机从整理后的源码编译了三个 C++ 程序，复用现有引擎验证单路 FP16 和两层 INT8。5 秒合成回放每路输出 100 帧，队列替换次数均为 0，首帧 CUDA 与 OpenCV 输出像素一致。此处没有实际摄像头输入。
 

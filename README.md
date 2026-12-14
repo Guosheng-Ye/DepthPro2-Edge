@@ -10,12 +10,12 @@
 <p align="center">
   <b>English</b> · <a href="README.zh-CN.md">简体中文</a> &nbsp; | &nbsp;
   <a href="#quick-start">Quick start</a> · <a href="#results">Results</a> ·
-  <a href="#three-stream-replay">Three streams</a> · <a href="docs/benchmark.md">RGB-D</a> · <a href="https://github.com/Guosheng-Ye/DepthPro2-Edge/issues/new/choose">Report an issue</a>
+  <a href="#cameras-and-video">Cameras and video</a> · <a href="docs/benchmark.md">RGB-D</a> · <a href="https://github.com/Guosheng-Ye/DepthPro2-Edge/issues/new/choose">Report an issue</a>
 </p>
 
 # Depth Pro 2-S on Jetson Orin Nano
 
-Build a TensorRT engine for monocular metric depth, run images and video from C++17, and measure how INT8 changes the result. **Start with FP16 mixed precision.** The optional INT8 path lets you select which encoder blocks to quantize.
+Estimate metric depth from cameras, RTSP streams, images or video in C++17 with **TensorRT FP16**. Select individual FC1 layers for INT8 and measure the effect on depth.
 
 **Branch** `dev/tensorrt` · [Switch to `dev/bpu`](https://github.com/Guosheng-Ye/DepthPro2-Edge/tree/dev/bpu) · [Interactive demo](https://guosheng-ye.github.io/DepthPro2-Edge/?en) · [v0.1.0 notes](docs/releases/v0.1.0.md)
 
@@ -87,19 +87,22 @@ FX=256  # substitute the calibrated focal length at the width of your rectified 
 
 The first outputs are `000000_mm.png` and `000000_color.png`. Repeat `dp2_build` with the selective ONNX to compare INT8. Add `--layers=layers.json` to the inference command to inspect the TensorRT implementation. See [evaluation and benchmarking](docs/guide.md#target-device).
 
-## Three-stream replay
+## Cameras and video
 
-The [replay program](tensorrt/src/three.cpp) uses independent hardware decoders, execution contexts and CUDA streams. The [CUDA kernel](tensorrt/src/rectify.cu) combines rectification and area downsampling for 2× and 2.5× reductions. OpenCV handles other ratios.
-
-For the no-camera test, prepare the additional 288 × 512 model from rectified 16:9 images using the same export command with `--float-only` and a separate output directory. Copy its floating-point ONNX to the Jetson as `models/dp2s_front288.onnx`. The test also uses the 320 × 512 FP16 and selective INT8 engines.
+Use the runner built from this branch. Replace the calibration files and `RTSP_URL` with your camera settings.
 
 ```bash
-build-trt/dp2_build models/dp2s_selective.onnx models/dp2s_selective.engine
-build-trt/dp2_build models/dp2s_front288.onnx models/dp2s_front288.engine
-bash tensorrt/smoke.sh build-trt models
+# Capture one frame as a 16-bit millimeter PNG and a color preview
+"$RUN" "$MODEL" 0 --camera=cam.yaml --crop --frames=1 --out=out/snapshot
+
+# Record color depth video from a network camera or a local clip
+"$RUN" "$MODEL" "$RTSP_URL" --camera=network.yaml --crop --frames=300 --video-out=out/live.mp4
+"$RUN" "$MODEL" input.mp4 --camera=cam.yaml --crop --video-out=out/depth.avi
 ```
 
-The test requires GStreamer with videotestsrc, pngenc, x264enc, mp4mux and Jetson decoding plugins. Each stream produced 100 frames in a five-second synthetic check. Two earlier 120-second FP16 trials on recorded input averaged 18.56–19.51 FPS per stream. This test covers file playback. Live capture and camera synchronization are outside its scope.
+Use `0` or `/dev/video0` for the first V4L2 device. For rectified footage use `--fx` in place of `--camera`. The optional `--crop` center-crops and adjusts intrinsics when aspect ratios differ. [Calibration, image sequences and live streaming with `--stream-out`](docs/guide.md#cameras-and-streams).
+
+Orin Nano tests covered synthetic live input, RTSP ingestion, RTP/JPEG output and image and video I/O. Physical USB and CSI cameras remain untested. [Deployment and test notes](tensorrt/README.md)
 
 ## Quantization notes
 
