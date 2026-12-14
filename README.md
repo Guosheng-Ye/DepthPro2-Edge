@@ -9,7 +9,7 @@
 
 <p align="center">
   <b>English</b> · <a href="README.zh-CN.md">简体中文</a> &nbsp; | &nbsp;
-  <a href="#quick-start">Quick start</a> · <a href="#results">Results</a> ·
+  <a href="#quick-start">Quick start</a> · <a href="#public-results">Results</a> ·
   <a href="#cameras-and-video">Cameras and video</a> · <a href="docs/benchmark.md">RGB-D</a> · <a href="https://github.com/Guosheng-Ye/DepthPro2-Edge/issues/new/choose">Report an issue</a>
 </p>
 
@@ -17,82 +17,95 @@
 
 Estimate metric depth from cameras, RTSP streams, images or video in C++17 with **INT16 inference on the S100P BPU**. Compile an HBM with OpenExplorer and run it with DNN/UCP.
 
-**Branch** `dev/bpu` · [Switch to `dev/tensorrt`](https://github.com/Guosheng-Ye/DepthPro2-Edge/tree/dev/tensorrt) · [Interactive demo](https://guosheng-ye.github.io/DepthPro2-Edge/?en) · [v0.1.2 notes](docs/releases/v0.1.2.md)
+[**Download depthpro2-bpu.zip**](https://github.com/Guosheng-Ye/DepthPro2-Edge/releases/download/v0.2.0/depthpro2-bpu.zip) · **Branch** `dev/bpu` · [Switch to `dev/tensorrt`](https://github.com/Guosheng-Ye/DepthPro2-Edge/tree/dev/tensorrt) · [Interactive demo](https://guosheng-ye.github.io/DepthPro2-Edge/?en) · [v0.2.0 notes](docs/releases/v0.2.0.md)
 
-## Public RGB-D comparison
+## Public results
 
-![RGB, registered Kinect depth, PyTorch FP32 and three board outputs](docs/figures/desk.png)
+![RGB, Kinect, FP32, HBM simulation and Jetson predictions](docs/figures/desk.png)
 
-[**48 frames · results and reproduction**](docs/benchmark.md) · [LayerNorm diagnostics](docs/quantization.md)
+TUM RGB-D · 48 fr3/cabinet calibration frames · 48 fr1/desk evaluation frames · 320 × 512
 
-[TUM RGB-D](https://cvg.cit.tum.de/data/datasets/rgbd-dataset) fr1/desk, Sturm et al. · [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) · Cropped, resized and colorized with a shared scale. Gray marks missing Kinect depth.
+| Model and execution | AbsRel ↓ | RMSE (m) ↓ | Median vs FP32 ↓ |
+|---|---:|---:|---:|
+| PyTorch FP32 | 0.13973 | 0.21393 | — |
+| **INT16 HBM · OE x86 simulation** | **0.15375** | **0.24104** | **2.056%** |
 
-On the public sequence the S100P measured **0.1668 AbsRel** against the sensor, compared with **0.1397** for PyTorch FP32. Median deviation from FP32 was **2.345%**.
+This run used the compiled HBM in the simulator. Historical S100P device timings are listed separately below. [**Reproduce and score**](docs/benchmark.md) · [Quantization study](docs/quantization.md)
 
-## Results
-
-The following timing and distance bands come from separate tests with private inputs.
-
-| Input H × W | Device inference | 0.3–2 m | 2–6 m | 6–20 m |
-|---|---:|---:|---:|---:|
-| **320 × 512** | **11.9 ms** | **1.4%** | **1.4%** | **4.6%** |
-| 384 × 608 | 19.5 ms | 3.1% | 2.4% | 5.8% |
-
-Single-thread device timing on RDK S100P, batch 1. The percentages measure median absolute relative deviation from same-size PyTorch FP32 on 45 held-out frames. The 320 × 512 model used 71 calibration frames. For sensor measurements see the [public sequence](docs/benchmark.md). See [how the bands are computed](docs/guide.md#reading-the-reports).
+[TUM RGB-D](https://cvg.cit.tum.de/data/datasets/rgbd-dataset), Sturm et al. · [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) · Cropped, resized and colorized. Gray indicates missing sensor data.
 
 ## Quick start
 
-Run from the repository or extracted package root. Already have a model for your board? Start at step 2. Supply your own weights and SDK.
+Extract `depthpro2-bpu.zip` on the host and in the board user's home directory. Run commands from `depthpro2-bpu/` on each machine. If you already have a compiled model, place it under `models/` on the board and start at step 3.
 
-### 1. Export on the host
+### 1. Prepare calibration data on the host
 
-Follow the [host setup](docs/guide.md#development-machine) for the upstream code, checkpoint and Python environment. Put rectified 16:10 images in `data/calibration/`. If you use the [public calibration example](docs/guide.md#public-calibration) to generate `out/cal320/`, skip the first command.
+Use Linux x86-64 with Python 3.12, venv, Git and curl. Read the [Apple model terms](NOTICE.md) first. Setup clones the upstream code and installs CPU PyTorch. The curl command downloads the 97 MB S checkpoint from Apple. For [your own images](docs/guide.md#calibration-and-held-out-data), replace the last line.
 
 ```bash
-python common/prepare.py --images data/calibration --out out/cal320
+bash common/setup_cpu.sh
+source common/activate.sh
+curl -fL --retry 3 --retry-all-errors https://ml-site.cdn-apple.com/models/depth-pro-2/depthpro2-s-bgcc6f8bg3.pt -o models/depthpro2-s-bgcc6f8bg3.pt
+bash research/prepare_tum.sh calibration
 ```
 
-**Export the model**
+Continue after `Wrote 48 frames`. In a new shell run `source common/activate.sh` first.
+
+### 2. Export and transfer from the host
+
+Install Docker and obtain the [OpenExplorer 3.7.0 S100/S600 CPU image](bpu/README.md). The 320×512 build took about 73 minutes with a 20 GiB container limit.
 
 ```bash
 python bpu/export.py --calib out/cal320 --out out/bpu320
 bash bpu/compile.sh out/bpu320
 ```
 
-The [compiler wrapper](bpu/compile.sh) uses the OpenExplorer 3.7.0 Docker image with a 20 GiB memory limit. The [configuration](bpu/config.yaml.in) targets `nash-m`.
+Wait for `The hb_compile completes running.` before copying the HBM. Without a board, continue with [offline HBM simulation](docs/benchmark.md).
 
-### 2. Build on S100P
+Replace `s100p` in both commands with your SSH alias or `user@host`.
 
-Install Hobot DNN/UCP, OpenCV 4 and yaml-cpp development packages. Copy the HBM from `out/bpu320/bpu_model_output/` to `models/` on the board.
+```bash
+ssh s100p 'mkdir -p ~/depthpro2-bpu/models'
+scp out/bpu320/bpu_model_output/depthpro2-s_320x512_int16_nashm.hbm s100p:depthpro2-bpu/models/
+```
+
+### 3. Build and run on S100P
+
+On the board install CMake 3.18+, a C++17 compiler, OpenCV 4 and yaml-cpp development files, plus Hobot DNN/UCP.
 
 ```bash
 cmake -S bpu -B build -DCMAKE_BUILD_TYPE=Release
 cmake --build build -j1
-```
-
-### 3. Run the first frame
-
-The runner loads `models/depthpro2-s_320x512_int16_nashm.hbm` by default. Try a generated frame to check model loading, inference and PNG output.
-
-```bash
 ./build/dp2_run --demo
 ```
 
-Open `out/demo/000000_color.png` for the preview and `out/demo/000000_mm.png` for 16-bit depth in millimeters.
+The runner loads `models/depthpro2-s_320x512_int16_nashm.hbm`, generates a frame and saves `out/demo/000000_mm.png` (16-bit millimeters) and `out/demo/000000_color.png` (preview).
 
-**Use your own image**
+### 4. Use an image or evaluate the public sequence
 
-Put `image.png` in the project root and replace `420` with the horizontal focal length in pixels at the rectified image width.
+Place a rectified image in the root. Replace `420` with its horizontal focal length in pixels. For a custom model put its path before the image.
 
 ```bash
 ./build/dp2_run image.png --fx=420 --crop --out=out/pred
 ```
 
-For a custom HBM, place the model before the image, e.g. `./build/dp2_run models/custom.hbm image.png --fx=420 --crop --out=out/pred`.
+For a different HBM, substitute its filename below.
+
+```bash
+./build/dp2_run models/custom.hbm image.png --fx=420 --crop --out=out/custom
+```
+
+**No images yet?** Follow the [single-platform benchmark](docs/benchmark.md) to prepare the separate fr1/desk sequence, predict depth, score and plot.
 
 ## Cameras and video
 
 Pick one example. Replace `cam.yaml` with the calibration for the source. The optional `--crop` center-crops and adjusts intrinsics if aspect ratios differ.
+
+**Record a synthetic live stream** with GStreamer-enabled OpenCV.
+
+```bash
+./build/dp2_run 'gst:videotestsrc is-live=true ! video/x-raw,format=BGR,width=512,height=320,framerate=12/1 ! appsink max-buffers=1 drop=true sync=false' --fx=320 --frames=12 --video-out=out/test.mp4
+```
 
 **Capture one frame from a USB camera**
 
@@ -115,6 +128,17 @@ Pick one example. Replace `cam.yaml` with the calibration for the source. The op
 [Calibration, image sequences and streaming](docs/guide.md#cameras-and-streams) · [Evaluation and timing](docs/guide.md#target-device)
 
 S100P tests covered HBM inference and PNG output. The new media options and shorter commands have host coverage and still need an S100P run. [Deployment notes](bpu/README.md)
+
+## Historical device results
+
+The following timing and distance bands come from separate tests with private inputs.
+
+| Input H × W | Device inference | 0.3–2 m | 2–6 m | 6–20 m |
+|---|---:|---:|---:|---:|
+| **320 × 512** | **11.9 ms** | **1.4%** | **1.4%** | **4.6%** |
+| 384 × 608 | 19.5 ms | 3.1% | 2.4% | 5.8% |
+
+Single-thread device timing on RDK S100P, batch 1. The percentages measure median absolute relative deviation from same-size PyTorch FP32 on 45 held-out frames. The 320 × 512 model used 71 calibration frames. For sensor measurements see the [public sequence](docs/benchmark.md). See [how the bands are computed](docs/guide.md#reading-the-reports).
 
 ## Why scale LayerNorm?
 

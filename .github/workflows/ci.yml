@@ -23,13 +23,18 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends libopencv-dev libyaml-cpp-dev gstreamer1.0-plugins-base gstreamer1.0-plugins-good
-          python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
+          python -m pip install torch==2.15.0 --index-url https://download.pytorch.org/whl/cpu
           python -m pip install numpy onnx opencv-python-headless
       - name: Python tests and exporter CLI
         run: |
           python -m unittest discover -s tests -v
+          for script in common/*.sh research/*.sh bpu/*.sh tensorrt/*.sh; do
+            if test -f "$script"; then bash -n "$script"; fi
+          done
+          python research/plot.py --help
           if test -d bpu; then
             python bpu/export.py --help
+            python bpu/simulate_hbm.py --help
           else
             python tensorrt/export_fc1.py --help
           fi

@@ -21,24 +21,24 @@ From a full Git clone, run `python3 package_sources.py` and open `dist/index.htm
 
 **Host tests** runs on pushes and pull requests targeting the two development branches. It checks Python tests, the exporter CLI and the C++ core on Ubuntu. Device SDKs, model export and board tests run separately.
 
-**Package both platforms** can be run manually from the Actions tab. Run from `dev/bpu` with the default inputs to download a preview artifact containing the page and both archives. To host that preview, first choose GitHub Actions in Settings → Pages. To deploy a release, set `version` to the paired tag (for example `v0.1.2`) and check `deploy_pages`. Leaving the version blank uses the development branches. A tag push never deploys Pages.
+**Package both platforms** can be run manually from the Actions tab. Run from `dev/bpu` with the default inputs to download a preview artifact containing the page and both archives. To host that preview, first choose GitHub Actions in Settings → Pages. To deploy a release, set `version` to the paired tag (for example `v0.2.0`) and check `deploy_pages`. Leaving the version blank uses the development branches. A tag push never deploys Pages.
 
 ### Prepare a version
 
-One Git tag refers to one commit. Use a matching pair of annotated tags so an older release can still be packaged when either branch advances. Put the same release notes under `docs/releases/` in both branches. The [v0.1.2 notes](docs/releases/v0.1.2.md) illustrate the format.
+One Git tag refers to one commit. Use a matching pair of annotated tags so an older release can still be packaged when either branch advances. Put the same release notes under `docs/releases/` in both branches. The [v0.2.0 notes](docs/releases/v0.2.0.md) illustrate the format.
 
 After reviewing both branch tips, a maintainer can prepare local tags and test the matching archives in a fresh directory. Run these commands only for an untagged version.
 
 ```bash
-git tag -a "tensorrt/v0.1.2" dev/tensorrt -m "Jetson v0.1.2"
-git tag -a "v0.1.2" dev/bpu -m "S100P v0.1.2"
-python3 package_sources.py --version "v0.1.2" --out "dist/v0.1.2"
+git tag -a "tensorrt/v0.2.0" dev/tensorrt -m "Jetson v0.2.0"
+git tag -a "v0.2.0" dev/bpu -m "S100P v0.2.0"
+python3 package_sources.py --version "v0.2.0" --out "dist/v0.2.0"
 ```
 
 When ready to share the tags, push the TensorRT tag first and the BPU tag second. The latter triggers the draft workflow. It reads the paired tags, takes the bilingual notes from the BPU archive and attaches both ZIPs to one GitHub Release draft. Publishing the draft is a separate action. Git tags themselves are visible to repository readers when pushed.
 
 ## 主页与发布
 
-在有两条分支的完整仓库运行 `python3 package_sources.py`，打开 `dist/index.html` 即可离线查看对比图。两个 ZIP 应保留在同一目录。手动运行 **Package both platforms** 默认只生成预览包。勾选 `deploy_pages` 才会部署主页和两个下载包。将 `version` 设为配对标签版本（如 `v0.1.2`）可部署正式版，留空则使用开发分支。
+在有两条分支的完整仓库运行 `python3 package_sources.py`，打开 `dist/index.html` 即可离线查看对比图。两个 ZIP 应保留在同一目录。手动运行 **Package both platforms** 默认只生成预览包。勾选 `deploy_pages` 才会部署主页和两个下载包。将 `version` 设为配对标签版本（如 `v0.2.0`）可部署正式版，留空则使用开发分支。
 
-每个版本用一对标签分别标记两个后端。上方命令只在本地创建标签并试打包。正式提交版本时先推送 `tensorrt/v0.1.2`，再推送 `v0.1.2`。后者触发自动打包和 GitHub Release 草稿创建。推送后的标签对仓库读者可见，草稿需另行发布。
+每个版本用一对标签分别标记两个后端。上方命令只在本地创建标签并试打包。正式提交版本时先推送 `tensorrt/v0.2.0`，再推送 `v0.2.0`。后者触发自动打包和 GitHub Release 草稿创建。推送后的标签对仓库读者可见，草稿需另行发布。

@@ -22,13 +22,14 @@
 (y − mean(y)) / sqrt(var(y) + epsilon / m²)
 ```
 
-同步调整 epsilon 后，实数域表达式保持等价，近常数输入也适用。对 8 帧 **FP32 逆深度**逐帧计算 `max|改写后 − 原始| / max|原始|`，最大值为 **9.61 × 10⁻⁶**。另一次实机测试使用已编译的 INT16 HBM，48 帧相对 FP32 的深度中位偏差为 **2.345%**。这次未在板端对照未改写的 INT16 模型。
+同步调整 epsilon 后，实数域表达式保持等价，近常数输入也适用。对 8 帧 **FP32 逆深度**逐帧计算 `max|改写后 − 原始| / max|原始|`，最大值为 **9.61 × 10⁻⁶**。公开校准的 INT16 HBM 在 OE x86 仿真中，48 帧相对 FP32 的深度中位偏差为 **2.056%**，包含量化等整个转换过程的影响。
 
 ## 复现
 
 在开发机准备[公开 RGB 帧](benchmark.zh-CN.md)和上游权重。只重绘图表时，可直接将绘图输入换为 `docs/results/layernorm.json`。
 
 ```bash
+source common/activate.sh
 python bpu/layernorm_study.py --images out/tum/data/rgb --out out/tum/layernorm.json
 python -m pip install 'matplotlib>=3.6'
 python bpu/plot_layernorm.py out/tum/layernorm.json --out out/tum/layernorm.png

@@ -5,10 +5,25 @@ from tempfile import TemporaryDirectory
 import numpy as np
 
 from research.score import compare, meters, summarize
+from research.plot import prediction_files
 from research.tum import match, SIZE
 
 
 class BenchmarkTest(unittest.TestCase):
+    def test_plot_uses_available_results_and_distinguishes_simulation(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            with self.assertRaisesRegex(ValueError, "No predictions"):
+                prediction_files(root, "000014")
+            for name in ("float", "hbm", "bpu"):
+                (root / name).mkdir()
+                (root / name / "000014.bin").touch()
+                panels = prediction_files(root, "000014")
+                self.assertEqual(len(panels), len(list(root.iterdir())))
+            self.assertIn("simulation", panels[1][0])
+            self.assertIn("S100P", panels[0][0])
+            self.assertEqual(prediction_files(root, "000014", ["float"]), panels[2:])
+
     def test_unique_pairs_and_gap(self):
         # Two RGBs compete for the first depth. The last RGB is too far from a match.
         rgb, depth = [0, 0.004, 1, 2, 3], [0.003, 1.005, 1.992, 3.020]

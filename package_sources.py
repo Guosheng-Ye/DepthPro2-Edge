@@ -43,6 +43,7 @@ def build(out, version):
             if key == "bpu":
                 values["desk"] = files.read(docs + "figures/desk.png")
                 results = json.loads(files.read(docs + "results/tum.json"))
+                (out / "tum.json").write_bytes(files.read(docs + "results/tum.json"))
                 page = page.replace("@RESULTS@", json.dumps(results).replace("<", "\\u003c"))
             for label, data in values.items():
                 page = page.replace(f"@{label.upper()}@", b64encode(data).decode("ascii"))

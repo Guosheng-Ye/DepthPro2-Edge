@@ -1,82 +1,78 @@
-# 公开 RGB-D 评测
+# 公开数据评测
 
-[English](benchmark.md) · [返回部署说明](../README.zh-CN.md) · [原始统计 JSON](results/tum.json)
+[English](benchmark.md) · [返回部署](../README.zh-CN.md) · [完整结果](results/tum.json)
 
-用同一组 **48 对 RGB 和深度帧**评测原始 PyTorch FP32 与四种板端模型，输入为 320 × 512。只量化第 10、11 块的 FC1，比量化全部 12 块更接近 FP32。两种方案相对传感器的误差在这个场景中很接近。
+**校准和评测使用独立场景。** 用 fr3/cabinet 的 48 帧重新构建模型，再用 fr1/desk 的 48 对 RGB 与配准深度评测。INT16 结果来自新 HBM 的 OE x86 仿真，TensorRT 结果来自 Orin Nano 8GB 实机。
 
-![第 14 号样本的 RGB、配准深度和四种预测](figures/desk.png)
+![第 14 帧的原图、配准深度和四种预测](figures/desk.png)
 
-图中样本来自 Sturm 等人的 [TUM RGB-D Benchmark](https://cvg.cit.tum.de/data/datasets/rgbd-dataset)，按 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) 使用。原图经过裁剪、缩放，深度统一用 0.5–4.5 m 色标显示，灰色表示缺测。色标范围只影响显示。[时间戳与署名](../NOTICE.md)
+图中第 14 号样本来自 Sturm 等人的 [TUM RGB-D](https://cvg.cit.tum.de/data/datasets/rgbd-dataset)，按 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) 使用。原图经裁剪和缩放，深度共用 0.5–4.5 米色标，灰色表示缺测。色标范围只影响显示。[署名与时间戳](../NOTICE.md)
 
-## 结果怎么读
-
-| 模型 | AbsRel ↓ | RMSE（米）↓ | δ1 ↑ | 相对 FP32 中位偏差 ↓ |
+| 模型与执行环境 | AbsRel ↓ | RMSE（米）↓ | δ1 ↑ | 相对 FP32 中位偏差 ↓ |
 |---|---:|---:|---:|---:|
-| PyTorch FP32 | 0.1397 | 0.2139 | 86.50% | — |
-| RDK S100P · INT16 | 0.1668 | 0.2506 | 77.33% | 2.345% |
-| Orin Nano · FP16 | 0.1401 | 0.2142 | 86.27% | 0.098% |
-| Orin Nano · INT8 FC1 10 + 11 | 0.1404 | 0.2145 | 86.28% | 0.206% |
-| Orin Nano · INT8 FC1 0–11 | 0.1403 | 0.2143 | 86.39% | 0.731% |
+| PyTorch FP32 | 0.13973 | 0.21393 | 86.50% | — |
+| INT16 HBM · OE x86 SIM | 0.15375 | 0.24104 | 82.02% | 2.056% |
+| Orin Nano · FP16 | 0.14015 | 0.21424 | 86.27% | 0.098% |
+| Orin Nano · INT8 FC1 10 + 11 | 0.14019 | 0.21515 | 86.36% | 0.185% |
+| Orin Nano · INT8 FC1 0–11 | 0.14180 | 0.21824 | 85.77% | 0.874% |
 
-- **以 Kinect 为参考**。所有模型共用传感器深度在 0.3–5 米内的 6,555,667 个像素。对预测 Z 和传感器深度 D，分别计算 `|Z − D| / D` 的平均值、以米为单位的均方根误差，以及满足 `D / 1.25 < Z < 1.25 × D` 的像素比例 δ1。先逐帧统计，再对帧等权平均。非正逆深度按零米计入误差，本次未出现这种情况。
-- **以 FP32 为参考**。单独选取 FP32 深度 F 在 0.3–5 米内的像素，逐帧计算 `|Z / F − 1|` 的中位数，再取跨帧中位数。这项偏差同时包含计算图改写、数值精度和运行时差异，不依赖传感器覆盖率。
-- **适用范围**。本次只有一个室内序列，相邻帧相关，传感器存在缺测与时间差。未拟合尺度、用地面纠偏或截断预测值。两端均重新编译 C++ 程序，复用此前由 71 张非公开样本校准的 320 × 512 模型。公开输入和评分方法可复现，换校准集会影响数值。文件推理未测试实时摄像头吞吐。
+使用 0.3–5 米内的 6,555,667 个有效 Kinect 像素。先逐帧计算绝对相对误差的平均值、均方根误差和深度比在 1/1.25 至 1.25 之间的比例 δ1，再对帧等权平均。非正逆深度按零米计入。末列另选 FP32 深度在 0.3–5 米的像素，逐帧取 `abs(Z / Z_FP32 − 1)` 中位数，再取跨帧中位数。未拟合尺度或做地面校正。
 
-## 1. 开发机准备数据
+结果只覆盖一个室内序列，不能推断 6–20 米精度或实机速度。[历史结果](results/tum-legacy.json)沿用 71 张非公开校准图和实机模型，S100P 实测偏差为 2.345%。校准和执行环境均有变化，两次差异不能单独归因于算法。
 
-按[环境说明](../common/README.md)设置上游代码和权重路径，使用 OpenCV 4.5.1 或更新版本。输出到新目录，可用 [fr3/cabinet](../common/README.md#公开校准样例) 单独校准。
+## 1. 开发机准备评测帧
+
+先按[快速开始](../README.zh-CN.md#快速开始)使用公开校准集构建模型。[准备脚本](../research/prepare_tum.sh)会下载另一段序列，也可预先放好 `out/tum/desk.tgz`。仅需运行一次。
 
 ```bash
-mkdir -p out/tum
-curl -fL https://cvg.cit.tum.de/rgbd/dataset/freiburg1/rgbd_dataset_freiburg1_desk.tgz \
-  -o out/tum/desk.tgz
-python research/tum.py out/tum/desk.tgz out/tum/data --count 48
-python common/prepare.py --images out/tum/data/rgb --out out/tum/fp32 --reference
+source common/activate.sh
+bash research/prepare_tum.sh evaluation
 ```
 
-[采样脚本](../research/tum.py)保留时间戳互为最近邻且相差不超过 10 毫秒的 RGB 和深度帧，按时间排序后等间隔选出 48 对。时间差中位数 7.1325 毫秒，最大 9.980 毫秒。原始文件名保存在 `out/tum/data/pairs.json`。
+采样保留 10 ms 内互为最近邻的配对，等间隔抽取 48 对，时间差中位数 7.1325 ms，最大 9.980 ms。裁取原图第 40–439 行，RGB 用区域插值，深度用精确最近邻。原图焦距 525 px 按 512/640 缩为 420 px。深度原值除以 5000 得到米，零为缺测。`out/tum/data/pairs.json` 记录时间戳，`out/tum/fp32` 保留原始 PyTorch 参考输出。
 
-保留原始配准关系，将两路 640 × 480 图像同时裁取第 40–439 行（从 0 起），再缩放为 512 × 320。RGB 使用区域插值，深度使用精确最近邻。按 [TUM 文件格式说明](https://cvg.cit.tum.de/data/datasets/rgbd-dataset/file_formats)，默认焦距 525 像素按宽度乘以 512/640，得到 420 像素。16 位深度值除以 5000 得到米，零表示缺测。
+## 2A. 没有 S100P 时在开发机仿真
 
-## 2. 板端运行
+先按首页编译出 320×512 HBM。[仿真脚本](../bpu/simulate.sh)使用同一个 OE 3.7.0 CPU 镜像，通过 HBRuntime 直接运行编译后的 HBM。先准备归一化输入并检查首帧。
 
-按[当前分支说明](../README.zh-CN.md)编译程序、准备模型。数据只需复制 `out/tum/data/rgb` 到板端相同相对路径。按设备选择对应命令。
+```bash
+python common/prepare.py --images out/tum/data/rgb --out out/tum/sim-input
+bash bpu/simulate.sh --first
+```
 
-**RDK S100P**
+首帧单独写到 `out/tum/hbm-preview/000000.bin`。在 Core Ultra 7 255H 上单帧仿真约 353 秒。下面串行跑全量可能需要数小时。可直接进入第 3 节绘图，无需实机。
+
+```bash
+bash bpu/simulate.sh
+python research/score.py out/tum/data out/tum/fp32 out/tum/pred/hbm --out out/tum/hbm.json
+```
+
+## 2B. 在 S100P 实机上评测
+
+在开发机上把 `s100p` 换成自己的 SSH 目标，只需发送 RGB 目录。以下命令假定板端已在用户主目录解压源码包。
+
+```bash
+ssh s100p 'mkdir -p ~/depthpro2-bpu/out/tum/data'
+scp -r out/tum/data/rgb s100p:depthpro2-bpu/out/tum/data/
+```
+
+在板端项目根目录执行。
 
 ```bash
 ./build/dp2_run out/tum/data/rgb --fx=420 --warmup=2 --inverse-out=out/tum/pred/bpu
 ```
 
-**Orin Nano** · 在板端用 `dp2_build` 将三份 ONNX 分别编译成同名引擎。选层引擎量化第 10、11 块的 FC1。每种引擎可以单独运行。
+回到开发机取回预测并评分。每个目录应包含 `000000.bin` 到 `000047.bin`，每份为 320×512 小端 float32 逆深度。
 
 ```bash
-./build/dp2_run models/dp2s_float.engine out/tum/data/rgb \
-  --fx=420 --warmup=2 --inverse-out=out/tum/pred/float
+mkdir -p out/tum/pred
+scp -r s100p:depthpro2-bpu/out/tum/pred/. out/tum/pred/
+python research/score.py out/tum/data out/tum/fp32 out/tum/pred/bpu --out out/tum/bpu.json
 ```
 
-```bash
-./build/dp2_run models/dp2s_selective.engine out/tum/data/rgb \
-  --fx=420 --warmup=2 --inverse-out=out/tum/pred/selective
-```
+## 3. 开发机绘图
 
-```bash
-./build/dp2_run models/dp2s_fc1_qdq.engine out/tum/data/rgb \
-  --fx=420 --warmup=2 --inverse-out=out/tum/pred/fc1_qdq
-```
-
-将每个输出目录传回开发机的 `out/tum/pred/`。每组包含 `000000.bin` 至 `000047.bin`，每份文件是 320 × 512 小端 float32 原始逆深度。[评分脚本](../research/score.py)将正逆深度换算为 `Z = 420 / (512 × inverse_depth)`。
-
-## 3. 开发机评分和绘图
-
-只测一个模型时，可把下方包含花括号的路径替换为单个目录，例如 `out/tum/pred/float`。脚本自动加入 FP32 一行。
-
-```bash
-python research/score.py out/tum/data out/tum/fp32 \
-  out/tum/pred/{bpu,float,selective,fc1_qdq} --out out/tum/scores.json
-```
-
-[绘图脚本](../research/plot.py)需要 `bpu`、`float`、`selective` 三个结果目录。第 14 号样本便于观察桌沿和显示器轮廓，表格统计包含全部 48 帧。
+[绘图脚本](../research/plot.py)会自动读取当前帧可用的预测。`bpu` 专用于板端，`hbm` 专用于仿真。也可追加 `--models bpu` 指定一组结果。
 
 ```bash
 python -m pip install 'matplotlib>=3.6'

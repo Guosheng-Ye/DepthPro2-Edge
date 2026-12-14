@@ -9,7 +9,7 @@
 <meta property="og:type" content="website">
 <meta property="og:title" content="DepthPro2-Edge · Monocular depth on two edge platforms">
 <meta property="og:url" content="https://guosheng-ye.github.io/DepthPro2-Edge/">
-<meta property="og:description" content="Compare Depth Pro 2-S on RDK S100P and Jetson Orin Nano. Explore on-device results, quantization and C++17 source.">
+<meta property="og:description" content="Compare Depth Pro 2-S on RDK S100P and Jetson Orin Nano. Compare x86 HBM simulation with Jetson measurements using public RGB-D calibration and evaluation data.">
 <meta property="og:image" content="https://guosheng-ye.github.io/DepthPro2-Edge/social-preview.png">
 <meta property="og:image:width" content="1280">
 <meta property="og:image:height" content="640">
@@ -72,12 +72,21 @@ td:first-child,th:first-child{text-align:left}
 td:first-child{font-weight:600}td:last-child{font-family:var(--mono);font-size:14px}
 tr:hover{background:#f2f9f9}
 .dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:11px;background:#8293aa}
-.bpu .dot{background:#dc682e}.trt .dot{background:#039982}
+.hbm .dot{background:#dc682e}.trt .dot{background:#039982}
 .note{color:var(--muted);font-size:14px;margin:15px 0;max-width:82em}
 #source{margin-top:50px;scroll-margin-top:26px}
 .io{display:flex;gap:12px 36px;flex-wrap:wrap;margin:0 0 20px;font-size:15px;color:var(--muted)}
 .io strong{color:var(--ink);margin-right:8px}
-.examples{display:inline-block;font-size:14px;font-weight:600;color:#056c62;margin:14px 0 0 14px}
+.guide-links,.protocol,.protocol div{display:flex;flex-wrap:wrap;align-items:center}
+.guide-links{gap:8px 20px;margin-top:18px}
+.guide-links a,.protocol a{font-size:14px;font-weight:600;color:#056c62;text-decoration:none}
+.guide-links a:hover,.protocol a:hover{text-decoration:underline}
+.protocol{gap:10px 28px;font-size:14px;margin:0 0 20px;color:var(--muted)}
+.protocol div{gap:6px}
+.protocol strong{font:600 14px var(--mono);color:var(--ink)}
+.protocol b{font:600 12px var(--mono);color:#076354;background:#d8f5ec;padding:5px 7px;border-radius:5px}
+.protocol a{margin-left:auto}
+@media(max-width:755px){.protocol{align-items:flex-start;flex-direction:column}.protocol a{margin-left:0}}
 .cards{display:grid;grid-template-columns:1fr 1fr;gap:20px;align-items:start}
 article{background:#fff;border:1px solid var(--line);border-radius:14px;overflow:hidden}
 article .top{padding:25px 28px 23px;border-top:4px solid #e9854f}
@@ -131,7 +140,7 @@ html[lang="en"] [lang="zh-CN"],html[lang="zh-CN"] [lang="en"]{display:none}
         <a href="https://github.com/Guosheng-Ye/DepthPro2-Edge">DepthPro2-Edge</a> <span class="version">@VERSION@</span>
       </div>
       <div class="links">
-        <a href="#results"><span lang="zh-CN">实机评测</span><span lang="en">Benchmarks</span></a>
+        <a href="#results"><span lang="zh-CN">公开评测</span><span lang="en">Benchmarks</span></a>
         <a href="#source"><span lang="zh-CN">源码下载</span><span lang="en">Source</span></a>
         <a href="https://github.com/Guosheng-Ye/DepthPro2-Edge">GitHub ↗</a>
         <button id="language" type="button"><span lang="zh-CN">English</span><span lang="en">简体中文</span></button>
@@ -141,8 +150,8 @@ html[lang="en"] [lang="zh-CN"],html[lang="zh-CN"] [lang="en"]{display:none}
       <div>
         <div class="eyebrow">MONOCULAR DEPTH &nbsp; / &nbsp; C++17</div>
         <h1>Depth Pro 2<span lang="zh-CN">双平台量化部署</span><span lang="en">on the edge</span></h1>
-        <p lang="zh-CN">在 RDK S100P 和 Jetson Orin Nano 上，从相机、网络流、图片或视频估计米制深度。拖动滑块，对比同一帧的实机结果。</p>
-        <p lang="en">Estimate metric depth from cameras, streams, images or video on RDK S100P and Jetson Orin Nano. Drag the slider to compare device outputs on the same frame.</p>
+        <p lang="zh-CN">在 RDK S100P 和 Jetson Orin Nano 上，从相机、网络流、图片或视频估计米制深度。拖动滑块，查看同一帧的 HBM 仿真和 Jetson 实机预测。</p>
+        <p lang="en">Estimate metric depth from cameras, streams, images or video on RDK S100P and Jetson Orin Nano. Explore HBM simulation and Jetson predictions on the same frame.</p>
         <div class="actions">
           <a class="button" href="#source"><span lang="zh-CN">选择部署平台</span><span lang="en">Choose a platform</span><span aria-hidden="true">↓</span></a>
           <a href="#results"><span lang="zh-CN">查看测量结果</span><span lang="en">View results</span></a>
@@ -155,7 +164,7 @@ html[lang="en"] [lang="zh-CN"],html[lang="zh-CN"] [lang="en"]{display:none}
           </select>
           <span>vs</span>
           <select id="right" aria-label="右侧模型">
-            <option value="bpu">S100P · INT16</option><option value="float">Jetson · FP16</option><option value="selective">Jetson · INT8 FC1 10+11</option>
+            <option value="hbm">INT16 HBM · OE x86</option><option value="float">Jetson · FP16</option><option value="selective">Jetson · INT8 FC1 10+11</option>
           </select>
         </div>
         <div class="stage" id="stage">
@@ -170,8 +179,13 @@ html[lang="en"] [lang="zh-CN"],html[lang="zh-CN"] [lang="en"]{display:none}
 <main class="shell">
   <section id="results">
     <div class="row">
-      <h2 lang="zh-CN">实机评测</h2><h2 lang="en">On-device measurements</h2>
-      <div class="meta">TUM RGB-D / fr1/desk · <span id="count"></span> <span lang="zh-CN">帧</span><span lang="en">frames</span> · 320×512</div>
+      <h2 lang="zh-CN">公开评测</h2><h2 lang="en">Public RGB-D benchmark</h2>
+      <div class="meta">TUM RGB-D · 320 × 512 · fx 420 px</div>
+    </div>
+    <div class="protocol">
+      <div><b>01</b><span lang="zh-CN">校准</span><span lang="en">Calibrate</span><strong>fr3/cabinet</strong> · 48 RGB</div>
+      <div><b>02</b><span lang="zh-CN">评测</span><span lang="en">Evaluate</span><strong>fr1/desk</strong> · <span id="count"></span> RGB-D</div>
+      <a href="tum.json"><span lang="zh-CN">完整结果</span><span lang="en">Full results</span> · JSON ↗</a>
     </div>
     <div class="table-wrap">
       <table>
@@ -183,8 +197,8 @@ html[lang="en"] [lang="zh-CN"],html[lang="zh-CN"] [lang="en"]{display:none}
         <tbody id="metrics"></tbody>
       </table>
     </div>
-    <p class="note" lang="zh-CN">前三项使用 0.3–5 米的 Kinect 配准深度作为参考。末列为相同深度范围内相对 FP32 的中位偏差。实测引擎使用 71 张非公开校准图。公开校准示例使用独立的 fr3/cabinet 序列，已在开发机验证导出。结果仅覆盖此室内评测场景。</p>
-    <p class="note" lang="en">The first three metrics use registered Kinect depth at 0.3–5 m. The last uses FP32 depth in the same range. Device models used 71 private calibration images. The public fr3/cabinet example was tested through host export. Measurements cover one indoor sequence.</p>
+    <p class="note" lang="zh-CN">INT16 使用 OpenExplorer 在 x86 上仿真编译后的 HBM，TensorRT 使用 Orin Nano 8GB 实机。前三项对照 0.3–5 米的 Kinect 深度，末列对照同范围 FP32 深度。结果只覆盖一个室内序列。</p>
+    <p class="note" lang="en">OpenExplorer simulated the compiled INT16 HBM on x86. TensorRT ran on Orin Nano 8 GB. The first three metrics use Kinect depth at 0.3–5 m. The last uses FP32 depth in the same range. Results cover one indoor sequence.</p>
   </section>
   <section id="source">
     <div class="row">
@@ -204,11 +218,19 @@ html[lang="en"] [lang="zh-CN"],html[lang="zh-CN"] [lang="en"]{display:none}
         <div class="top">
           <div class="tag">dev/bpu &nbsp; / &nbsp; INT16</div>
           <h3>RDK S100P</h3>
-          <p lang="zh-CN">按 token 缩放编码器的 24 个 LayerNorm。用 OpenExplorer 编译 HBM，在板端通过 DNN/UCP 运行。</p>
-          <p lang="en">Rescale 24 encoder LayerNorms per token, compile the HBM with OpenExplorer and run with DNN/UCP.</p>
+          <p lang="zh-CN">用 OpenExplorer 编译 INT16 HBM。可先在开发机上仿真，再在 S100P 通过 DNN/UCP 运行。</p>
+          <p lang="en">Compile an INT16 HBM with OpenExplorer. Test it in the x86 simulator or run it on S100P with DNN/UCP.</p>
           <a class="button" href="depthpro2-bpu.zip" download><span lang="zh-CN">下载 BPU 源码</span><span lang="en">Get BPU source</span> <span>ZIP ↓</span></a>
-          <a class="examples" lang="zh-CN" href="https://github.com/Guosheng-Ye/DepthPro2-Edge/blob/dev/bpu/common/README.md#相机与流媒体">相机与推流示例 ↗</a>
-          <a class="examples" lang="en" href="https://github.com/Guosheng-Ye/DepthPro2-Edge/blob/dev/bpu/docs/guide.md#cameras-and-streams">Camera and stream examples ↗</a>
+          <div class="guide-links" lang="zh-CN">
+            <a href="https://github.com/Guosheng-Ye/DepthPro2-Edge/blob/dev/bpu/README.zh-CN.md#快速开始">快速开始 ↗</a>
+            <a href="https://github.com/Guosheng-Ye/DepthPro2-Edge/blob/dev/bpu/docs/benchmark.zh-CN.md">HBM 仿真与评分 ↗</a>
+            <a href="https://github.com/Guosheng-Ye/DepthPro2-Edge/blob/dev/bpu/common/README.md#相机与流媒体">相机与推流 ↗</a>
+          </div>
+          <div class="guide-links" lang="en">
+            <a href="https://github.com/Guosheng-Ye/DepthPro2-Edge/blob/dev/bpu/README.md#quick-start">Quick start ↗</a>
+            <a href="https://github.com/Guosheng-Ye/DepthPro2-Edge/blob/dev/bpu/docs/benchmark.md">Simulate and score ↗</a>
+            <a href="https://github.com/Guosheng-Ye/DepthPro2-Edge/blob/dev/bpu/docs/guide.md#cameras-and-streams">Camera and stream ↗</a>
+          </div>
         </div>
         <details>
           <summary><span lang="zh-CN">查看 LayerNorm 舍入模拟</span><span lang="en">Inspect the LayerNorm simulation</span></summary>
@@ -224,8 +246,16 @@ html[lang="en"] [lang="zh-CN"],html[lang="zh-CN"] [lang="en"]{display:none}
           <p lang="zh-CN">使用 TensorRT 构建 FP16 混合精度引擎。可选择编码器中的 FC1 层进行 INT8 量化，并检查各层的实际精度。</p>
           <p lang="en">Build a mixed FP16 engine with TensorRT. Select FC1 layers for INT8 quantization and inspect the precision used by the engine.</p>
           <a class="button" href="depthpro2-tensorrt.zip" download><span lang="zh-CN">下载 TensorRT 源码</span><span lang="en">Get TensorRT source</span> <span>ZIP ↓</span></a>
-          <a class="examples" lang="zh-CN" href="https://github.com/Guosheng-Ye/DepthPro2-Edge/blob/dev/tensorrt/common/README.md#相机与流媒体">相机与推流示例 ↗</a>
-          <a class="examples" lang="en" href="https://github.com/Guosheng-Ye/DepthPro2-Edge/blob/dev/tensorrt/docs/guide.md#cameras-and-streams">Camera and stream examples ↗</a>
+          <div class="guide-links" lang="zh-CN">
+            <a href="https://github.com/Guosheng-Ye/DepthPro2-Edge/blob/dev/tensorrt/README.zh-CN.md#快速开始">快速开始 ↗</a>
+            <a href="https://github.com/Guosheng-Ye/DepthPro2-Edge/blob/dev/tensorrt/docs/benchmark.zh-CN.md">单平台评分 ↗</a>
+            <a href="https://github.com/Guosheng-Ye/DepthPro2-Edge/blob/dev/tensorrt/common/README.md#相机与流媒体">相机与推流 ↗</a>
+          </div>
+          <div class="guide-links" lang="en">
+            <a href="https://github.com/Guosheng-Ye/DepthPro2-Edge/blob/dev/tensorrt/README.md#quick-start">Quick start ↗</a>
+            <a href="https://github.com/Guosheng-Ye/DepthPro2-Edge/blob/dev/tensorrt/docs/benchmark.md">Score predictions ↗</a>
+            <a href="https://github.com/Guosheng-Ye/DepthPro2-Edge/blob/dev/tensorrt/docs/guide.md#cameras-and-streams">Camera and stream ↗</a>
+          </div>
         </div>
         <details>
           <summary><span lang="zh-CN">查看 FC1 逐层量化实验</span><span lang="en">Inspect the FC1 sensitivity study</span></summary>
@@ -235,8 +265,8 @@ html[lang="en"] [lang="zh-CN"],html[lang="zh-CN"] [lang="en"]{display:none}
         </details>
       </article>
     </div>
-    <p class="note" lang="zh-CN">编译完成并放好默认模型后，在项目根目录运行 <code>./build/dp2_run --demo</code>，到 <code>out/demo/</code> 查看两张深度图。</p>
-    <p class="note" lang="en">After building the runner and placing your default model, run <code>./build/dp2_run --demo</code> from the project root. Open <code>out/demo/</code> to see both depth images.</p>
+    <p class="note" lang="zh-CN">开发机从 <code>bash common/setup_cpu.sh</code> 开始。按快速开始导出模型并在板端编译后，运行 <code>./build/dp2_run --demo</code>，到 <code>out/demo/</code> 查看两张深度图。</p>
+    <p class="note" lang="en">Start on the host with <code>bash common/setup_cpu.sh</code>. Follow the quick start to export and build, then run <code>./build/dp2_run --demo</code> from the project root. Open <code>out/demo/</code> to see both depth images.</p>
     <p class="note" lang="zh-CN"><span class="dev-only">上方 ZIP 对应各自的开发分支。</span><a href="https://github.com/Guosheng-Ye/DepthPro2-Edge/releases/latest">下载正式版</a> · <a href="https://github.com/Guosheng-Ye/DepthPro2-Edge/issues/new/choose">反馈问题</a>。解压后从 README.zh-CN.md 开始。请自行获取上游模型权重和对应平台 SDK。源码包不包含权重或编译产物。</p>
     <p class="note" lang="en"><span class="dev-only">The ZIPs above track the development branches.</span> <a href="https://github.com/Guosheng-Ye/DepthPro2-Edge/releases/latest">Get the latest release</a> or <a href="https://github.com/Guosheng-Ye/DepthPro2-Edge/issues/new/choose">report an issue</a>. Unzip and start with README.md. Supply your own upstream checkpoint and board SDK. Downloads exclude model weights and compiled binaries.</p>
   </section>
@@ -252,14 +282,14 @@ el("count").textContent = results.frames
 if (document.querySelector(".version").textContent !== "dev") document.querySelectorAll(".dev-only").forEach(el => el.remove())
 const labels = ["AbsRel ↓","RMSE (m) ↓","δ1 ↑","vs FP32 ↓"]
 for (const [key, model] of [
-  ["fp32", "PyTorch · FP32"], ["bpu", "S100P · BPU INT16"], ["float", "Orin Nano · FP16"],
+  ["fp32", "PyTorch · FP32"], ["hbm", "INT16 HBM · OE x86"], ["float", "Orin Nano · FP16"],
   ["selective", "Orin Nano · INT8 FC1 10 + 11"], ["fc1_qdq", "Orin Nano · INT8 FC1 0–11"]
 ]) {
   const d = results.summary[key]
   const row = el("metrics").insertRow()
-  row.className = key === "bpu" || key === "fp32" ? key : "trt"
+  row.className = key === "hbm" || key === "fp32" ? key : "trt"
   row.insertCell().innerHTML = '<span class="dot"></span>' + model
-  const values = [d.abs_rel.toFixed(4), d.rmse_m.toFixed(4), (100*d.delta1).toFixed(2) + "%",
+  const values = [d.abs_rel.toFixed(5), d.rmse_m.toFixed(5), (100*d.delta1).toFixed(2) + "%",
                   key === "fp32" ? "—" : (100*d.fp32_med_rel).toFixed(3) + "%"]
   values.forEach((v,i) => {
     const cell = row.insertCell()
@@ -269,7 +299,7 @@ for (const [key, model] of [
 }
 
 // Pixel origins in the 1600 × 850 comparison plate from research/plot.py.
-const origins = {rgb:[29,60], sensor:[549,60], fp32:[1069,60], bpu:[29,438], float:[549,438], selective:[1069,438]}
+const origins = {rgb:[29,60], sensor:[549,60], fp32:[1069,60], hbm:[29,438], float:[549,438], selective:[1069,438]}
 document.querySelector(".viewer").style.setProperty("--desk", "url(data:image/png;base64,@DESK@)")
 function panels(){
   for(const [choice,panel] of [["left","before"],["right","after"]]){
@@ -282,6 +312,8 @@ el("split").oninput = () => el("stage").style.setProperty("--split", el("split")
 panels()
 function language(en){
   document.documentElement.lang = en ? "en" : "zh-CN"
+  document.querySelector('#right option[value="hbm"]').textContent = en ? "INT16 HBM · x86 simulation" : "INT16 HBM · x86 仿真"
+  document.querySelector('.hbm td').innerHTML = '<span class="dot"></span>' + (en ? "INT16 HBM · OE x86 simulation" : "INT16 HBM · OE x86 仿真")
   el("left").ariaLabel = en ? "Left reference" : "左侧参考图"
   el("right").ariaLabel = en ? "Right model" : "右侧模型"
   el("split").ariaLabel = en ? "Drag to compare images" : "拖动比较左右图像"

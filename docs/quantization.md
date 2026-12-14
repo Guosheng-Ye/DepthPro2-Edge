@@ -22,13 +22,14 @@ For each token x, let `m = max(max(abs(x)), 1e-6)` and `y = x / m`. Its mean sca
 (y − mean(y)) / sqrt(var(y) + epsilon / m²)
 ```
 
-This preserves the original real-valued expression even near constant tokens. The largest per-frame `max|new − original| / max|original|` for **FP32 inverse depth** was **9.61 × 10⁻⁶**. Independently, the already compiled INT16 HBM measured **2.345%** median depth deviation from FP32 on 48 frames. That hardware run did not include an unmodified INT16 baseline.
+This preserves the original real-valued expression even near constant tokens. The largest per-frame `max|new − original| / max|original|` for **FP32 inverse depth** was **9.61 × 10⁻⁶**. On the separate 48-frame evaluation, the publicly calibrated INT16 HBM had a **2.056%** median deviation from FP32 in the OE x86 simulator. This measures the full conversion, including quantization.
 
 ## Reproduce
 
 Prepare the [RGB inputs](benchmark.md) and an upstream checkpoint on the host. To redraw the chart alone, use `docs/results/layernorm.json` as the plot input.
 
 ```bash
+source common/activate.sh
 python bpu/layernorm_study.py --images out/tum/data/rgb --out out/tum/layernorm.json
 python -m pip install 'matplotlib>=3.6'
 python bpu/plot_layernorm.py out/tum/layernorm.json --out out/tum/layernorm.png
